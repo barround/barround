@@ -33,7 +33,7 @@ export const aussehen = $state({
   ruhe: lokal("ruhe") === "an",                // keine Bewegung
   vibration: lokal("vibration") !== "aus",
   // Auf dem iPhone erst nach dem Einschalten: Es fragt dafür um Erlaubnis
-  kippen: (lokal("kippen") ?? (neigenFragt ? "aus" : "an")) === "an",
+  kippen: (lokal("neigen") ?? (neigenFragt ? "aus" : "an")) === "an",
 });
 
 export function aussehenSpeichern(): void {
@@ -41,7 +41,7 @@ export function aussehenSpeichern(): void {
   lokalSetzen("modus", aussehen.modus);
   lokalSetzen("ruhe", aussehen.ruhe ? "an" : "aus");
   lokalSetzen("vibration", aussehen.vibration ? "an" : "aus");
-  lokalSetzen("kippen", aussehen.kippen ? "an" : "aus");
+  lokalSetzen("neigen", aussehen.kippen ? "an" : "aus");
 }
 
 // „Abendlicht“: Der Schein oben wandert zwischen 18 und 2 Uhr durch die Farbtöne.

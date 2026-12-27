@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { melden } from "../../lib/daten/app.svelte";
   import { aussehen, aussehenSpeichern, FARBEN, fuehlen, kannVibrieren, type Modus } from "../../lib/daten/geraet.svelte";
   import { kannNeigen, neigenErlauben } from "../../lib/ui/neigung";
   import Titel from "../../lib/ui/Titel.svelte";
   const MODI: [Modus, string][] = [["auto", "System"], ["hell", "Hell"], ["dunkel", "Dunkel"]];
-  async function kippen(an: boolean) { aussehen.kippen = an && await neigenErlauben(); aussehenSpeichern(); }
+  async function kippen(an: boolean) { aussehen.kippen = an && await neigenErlauben(); aussehenSpeichern(); if (an && !aussehen.kippen) melden("Der Browser erlaubt den Bewegungssensor nicht"); }
 </script>
 
 <Titel text="Aussehen" zurueck={["mehr"]} />

@@ -1170,7 +1170,8 @@ def bildpunkte(page: Page) -> str:
 def test_startseite_aus_dem_3d_modell(adresse, handy):
     """Das Motiv wird einmal gerechnet, kippt mit dem Handy und braucht in Ruhe keine Rechenzeit."""
     handy.add_init_script("""(() => { const alt = requestAnimationFrame; window.bilder = 0; window.requestAnimationFrame = f => alt(t => { window.bilder++; f(t); });
-        Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 }); })()""")
+        Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 });
+        if (window.DeviceOrientationEvent) DeviceOrientationEvent.requestPermission = async () => 'granted'; })()""")          # die gibt es auch in Chrome, nicht nur auf dem iPhone
     page = handy.new_page()
     motiv_pub(page, adresse)
     leer = "(() => { const k = document.createElement('canvas'); k.width = 98; k.height = 211; return k.toDataURL(); })()"
@@ -1189,7 +1190,9 @@ def test_startseite_aus_dem_3d_modell(adresse, handy):
     gerade = ruht()
 
     def neigen(*grad: float) -> None:
+        # Der Prüfbrowser hat keinen Sensor, die Ereignisse kommen darum von hier
         page.evaluate("""l => { for (const g of l) dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 45, gamma: g })); }""", list(grad))
+    neigen(0)
     # Eine ruhige Hand zittert um Zehntelgrade, das löst nichts aus
     vorher = page.evaluate("window.bilder")
     neigen(*[0, .1] * 10)
@@ -1206,6 +1209,19 @@ def test_startseite_aus_dem_3d_modell(adresse, handy):
     neigen(0, 12)
     page.wait_for_timeout(400)
     assert bildpunkte(page) == ohne
+
+
+def test_nach_dem_neuladen_auf_android_ohne_volle_flaeche(adresse, browser):
+    """Chrome verschiebt die installierte App sonst nach unten, bis man sie neu öffnet. Das iPhone behält die volle Fläche."""
+    for geraet, danach in (("Linux; Android 16; Pixel", False), ("iPhone; CPU iPhone OS 19_0 like Mac OS X", True)):
+        umfeld = browser.new_context(user_agent=f"Mozilla/5.0 ({geraet})")
+        page = umfeld.new_page()
+        voll = lambda: "viewport-fit=cover" in page.locator("meta[name=viewport]").get_attribute("content")
+        page.goto(adresse.url)
+        assert voll()
+        page.reload()
+        assert voll() is danach
+        umfeld.close()
 
 
 def test_flache_motive_laden_kein_3d(adresse, handy):

@@ -4,9 +4,9 @@
 type Fragt = { requestPermission?: () => Promise<string> };
 const Sensor = (typeof DeviceOrientationEvent === "undefined" ? null : DeviceOrientationEvent) as Fragt | null;
 export const kannNeigen = !!Sensor && navigator.maxTouchPoints > 0;
-/** Das iPhone fragt vorher, und nur nach einem Tippen. */
-export const neigenFragt = typeof Sensor?.requestPermission === "function";
-export const neigenErlauben = async (): Promise<boolean> => { try { return !neigenFragt || (await Sensor!.requestPermission!()) === "granted"; } catch { return false; } };
+/** Das iPhone fragt vorher, und nur nach einem Tippen. Die Funktion dafür gibt es auch in Chrome, dort ist der Sensor aber schon erlaubt. */
+export const neigenFragt = typeof Sensor?.requestPermission === "function" && /^Apple/.test(navigator.vendor);
+export const neigenErlauben = async (): Promise<boolean> => { try { return !Sensor?.requestPermission || (await Sensor.requestPermission()) === "granted"; } catch { return false; } };
 
 const GANZ = 14; // Grad bis zum vollen Ausschlag
 /** Meldet die Neigung von -1 bis 1 zur Seite und nach vorn. Zurück kommt das Abmelden. */
