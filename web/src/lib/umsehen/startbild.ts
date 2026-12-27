@@ -152,9 +152,7 @@ function bauen() {
   // ---------------------------------------------------------------- Rechnen (der Zeichner selbst ist ohne Typen)
 
   let mass = { b: 0, h: 0, q: 1 }, werk: { szene: Ziel; halb: Ziel; summen: Ziel[]; ganz: Ziel; l1: Ziel; l2: Ziel } | null = null;
-  // Ohne Grafikkarte zeichnet der Prozessor; das steht im Namen und muss nicht erst gemessen werden
-  const karte = g.getExtension("WEBGL_debug_renderer_info");
-  let tempo = karte && /swiftshader|llvmpipe|software|basic render/i.test(g.getParameter(karte.UNMASKED_RENDERER_WEBGL)) ? 1000 : 0;
+  let tempo = M.langsam ? 1000 : 0;
   const plaetze = new Map<string, Platz>();
   let reihenfolge: (string | null)[] = [], stelle = 0, rolle = 0, arbeit: (() => boolean) | null = null, halbfertig: Ziel[] = [];
   const abbrechen = () => { arbeit = null; halbfertig.forEach(weg); halbfertig = []; };
@@ -277,7 +275,7 @@ function bauen() {
 
   // ---------------------------------------------------------------- Zeigen
 
-  let lauf = 0, an = false, kx = 0, ky = 0, zx = 0, zy = 0;
+  let lauf = 0, spaeter: ReturnType<typeof setTimeout> | undefined, an = false, kx = 0, ky = 0, zx = 0, zy = 0;
   const sanft = (t: number) => 1 - (1 - t) ** 3;
   function zeigen(t: number): boolean {
     g.bindFramebuffer(g.FRAMEBUFFER, null); g.viewport(0, 0, leinwand.width, leinwand.height); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT);
@@ -290,9 +288,9 @@ function bauen() {
       g.viewport(Math.round(dx * leinwand.width), 0, leinwand.width, leinwand.height);
       for (const b of [p.davor, p.jetzt]) {
         if (!b) continue;
-        const alt = (t - b.seit) / 1000, da = still || b === p.davor ? 1 : Math.min(1, Math.max(0, alt / 0.7)), herein = still || p.davor ? 0 : 1 - sanft(Math.min(1, Math.max(0, alt / 2.6)));
+        const alt = (t - b.seit) / 1000, da = still || b === p.davor ? 1 : Math.min(1, Math.max(0, alt / 0.7)), herein = still || p.davor || tempo > LANGSAM ? 0 : 1 - sanft(Math.min(1, Math.max(0, alt / 2.6)));
         if (da < 1 || herein > 0) regt = true;
-        const mx = Math.max(-1, Math.min(1, (still ? 0 : kx - dx * 0.9) - herein * 0.9)), f = K.f / 29;
+        const mx = Math.max(-1, Math.min(1, (still ? 0 : tempo > LANGSAM ? kx : kx - dx * 0.9) - herein * 0.9)), f = K.f / 29;
         const [c0, c1, c2, c3] = b.lagen.map((z) => z.t);
         fuellen(kippen, null, { c0, c1, c2, c3, h: b.himmel.t, nah: b.nah.t, grob: b.grob.t, licht: b.licht.t }, { o: [(mx * WEG_X * f) / BR, ((still ? 0 : ky) * WEG_Y * f) / HO], g: [b.nah.b, b.nah.h], r0: [RAND / BR, RAND / HO], r1: [1 - RAND / BR, 1 - RAND / HO], da, ton: b.ton, lu: b.luecke });
       }
@@ -304,16 +302,24 @@ function bauen() {
   function schritt(t: number): void {
     lauf = 0;
     if (!an || document.hidden || g.isContextLost()) return;
+    // Unter „Umsehen“ sieht man das Bild nicht; dort gehört die Grafik der Rundumansicht
+    if (leinwand.closest(".umauf")) { clearTimeout(spaeter); spaeter = setTimeout(weiter, 300); return; }
     messen();
     if (!mass.b) return;
-    const p = arbeit ? null : naechste();
+    // Auf langsamen Geräten geht das Wischen vor
+    const wischt = tempo > LANGSAM && Math.abs(rolle - Math.round(rolle)) > 0.02;
+    const p = arbeit || wischt ? null : naechste();
     if (wartet(p)) holen(); else if (p) arbeit = rechner(p);
-    if (arbeit && !arbeit()) arbeit = null;
+    if (arbeit && !wischt) {
+      if (!arbeit()) arbeit = null;
+      // Nichts im Voraus bestellen: Sonst wartet ein Tippen, bis alles abgearbeitet ist
+      if (tempo > LANGSAM) uhr();
+    }
     kx += (zx - kx) * 0.16; ky += (zy - ky) * 0.16;
     const regt = zeigen(t) || Math.abs(zx - kx) + Math.abs(zy - ky) > 0.004;
     const offen = naechste();
     if (!arbeit && !offen) werkWeg();
-    if (regt || arbeit || (offen && !wartet(offen))) weiter();
+    if (regt || (!wischt && (arbeit || (offen && !wartet(offen))))) weiter();
   }
   const weiter = () => { if (!lauf && an) lauf = requestAnimationFrame(schritt); };
   const groesse = new ResizeObserver(weiter);
