@@ -118,3 +118,7 @@ const grad = (x: number) => String(Math.abs(x)).replace(".", ",") + "°";
 export const lageText = ([b, l]: Lage): string => `rund um ${grad(b)} ${b < 0 ? "Süd" : "Nord"}, ${grad(l)} ${l < 0 ? "West" : "Ost"}`;
 export const richtungText = (r: number | null | undefined, l: Lage = MITTE): string =>
   r == null ? `${l[0] < 0 ? "Norden" : "Süden"}, von selbst` : RICHTUNGEN[achtel(r)];
+
+/** Lage und Blickrichtung in einer Zeile; leer, wenn beides fehlt. */
+export const bildText = (lage?: Lage, richtung?: number | null): string =>
+  [lage && lageText(lage), richtung != null && "Blick nach " + RICHTUNGEN[achtel(richtung)]].filter(Boolean).join(", ");

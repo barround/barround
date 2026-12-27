@@ -256,8 +256,8 @@ const gleich = (x: string, y: string) => x.toLocaleLowerCase("de") === y.toLocal
 export const nameVergeben = (name: string, ausser = ""): boolean =>
   gleich(name, "Ohne Ort") || daten.orte.some((o) => !o.entfernt && o.id !== ausser && gleich(o.name, name));
 
-export function ortAnlegen(name: string, motiv?: string): Ort {
-  const o: Ort = { id: neueId(), name, entfernt: false, geaendert: jetztIso(), ...(motiv ? { motiv } : {}) };
+export function ortAnlegen(name: string, bild: Partial<Pick<Ort, "motiv" | "lage" | "richtung">> = {}): Ort {
+  const o: Ort = { id: neueId(), name, entfernt: false, geaendert: jetztIso(), ...bild };
   aendern({ tabelle: "orte", zeile: o });
   return o;
 }

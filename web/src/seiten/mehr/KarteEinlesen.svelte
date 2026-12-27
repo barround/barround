@@ -1,5 +1,5 @@
 <!-- Eine Karte aus einer Datei oder über einen Link: Die Vorschau zeigt, was darin steht und was sich ändert, erst dann wird sie übernommen.
-     Ohne `ort` sucht man ihn dabei aus. -->
+     Ohne `ort` sucht man ihn dabei aus. Mit `waehlen` wird sie nur ausgesucht: für einen Ort, den es noch nicht gibt. -->
 <script lang="ts">
   import { karteNachEinlesen, karteUebernehmen, karteVon, nameVergeben, ortAnlegen } from "../../lib/daten/aktionen";
   import { daten, melden, ortName } from "../../lib/daten/app.svelte";
@@ -13,7 +13,7 @@
   import Blatt from "../../lib/ui/Blatt.svelte";
   import Unterschiede from "../aendern/Unterschiede.svelte";
 
-  let { ort = null, fertig }: { ort?: string | null; fertig?: (ort: string) => void } = $props();
+  let { ort = null, fertig, waehlen }: { ort?: string | null; fertig?: (ort: string) => void; waehlen?: (g: GeleseneKarte) => void } = $props();
   let feld: HTMLInputElement;
   let offen = $state(false), gelesen = $state.raw<GeleseneKarte | null>(null), fehler = $state(""), ziel = $state<string | null>(null), name = $state("");
   let behalten = $state(true), liste = $state(false);
@@ -66,6 +66,7 @@
 
   function uebernehmen(e: Event) {
     e.preventDefault();
+    if (waehlen) { waehlen(gelesen!); offen = false; return; }
     let wohin = ziel;
     if (wohin === null) {
       const n = name.trim();
@@ -100,11 +101,12 @@
     <p class="unter">{[neu.stand && `Stand ${datumText(neu.stand)}`, neu.bezeichnung, gelesen.fassungen.length > 1 && `${gelesen.fassungen.length} Fassungen`].filter(Boolean).join(" · ") || "Ohne Datum"}</p>
     <p><b>{getraenkeText(neu.daten.drinks.filter((d) => !d.hidden).length)}</b>: {kategorien.slice(0, 6).join(", ")}{kategorien.length > 6 ? ` und ${kategorien.length - 6} weitere Kategorien` : ""}</p>
     <form onsubmit={uebernehmen} oninput={() => (fehler = "")}>
-      {#if ort === null}
+      {#if ort === null && !waehlen}
         <div class="chips um"><button type="button" class="chip" aria-pressed={ziel === null} onclick={() => (ziel = null)}>Neuer Ort</button>
           {#each daten.offeneOrte as o (o.id)}<button type="button" class="chip" aria-pressed={ziel === o.id} onclick={() => (ziel = o.id)}>{o.name}</button>{/each}</div>
       {/if}
-      {#if ziel === null}<label class="fd">Name<input type="text" maxlength="60" autocomplete="off" bind:value={name} /></label>
+      {#if waehlen}<!-- Name und Ort stehen im Formular darunter -->
+      {:else if ziel === null}<label class="fd">Name<input type="text" maxlength="60" autocomplete="off" bind:value={name} /></label>
       {:else}
         {#if eigene}<label class="fz"><span>{eigene === 1 ? "Meine Änderung" : `Meine ${eigene} Änderungen`} behalten</span><input type="checkbox" bind:checked={behalten} /></label>{/if}
         <p>Ersetzt die Karte von {ortName(ziel)}. Gebuchtes behält seinen Preis.</p>

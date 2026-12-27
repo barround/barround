@@ -2,26 +2,25 @@
      `ziehen`: Man zieht weiter, der alte Ort ist bezahlt. `ziel`: gleich mit diesem Ort anfangen, „neu“ für einen neuen. -->
 <script lang="ts">
   import { untrack } from "svelte";
-  import { buchungenHier, hier, nameVergeben, ortAnlegen, ortWechseln } from "../../lib/daten/aktionen";
+  import { buchungenHier, hier, ortWechseln } from "../../lib/daten/aktionen";
   import { daten, ortName } from "../../lib/daten/app.svelte";
   import { anzahl, getraenkeText, kosten } from "../../lib/kern/zahlen";
   import { euro } from "../../lib/kern/zeit";
   import Blatt from "../../lib/ui/Blatt.svelte";
-  import Hierbin from "../../lib/ui/Hierbin.svelte";
-  import MotivWahl from "../../lib/ui/MotivWahl.svelte";
+  import NeuerOrt from "../../lib/ui/NeuerOrt.svelte";
   import Symbol from "../../lib/ui/Symbol.svelte";
   import Zeile from "../../lib/ui/Zeile.svelte";
 
   let { offen = $bindable(false), ziehen = false, ziel = null, fertig }:
     { offen: boolean; ziehen?: boolean; ziel?: string | null; fertig?: () => void } = $props();
-  let schritt = $state<"liste" | "neu" | "frage">("liste"), neuer = $state(""), name = $state(""), motiv = $state("kneipe"), fehler = $state("");
+  let schritt = $state<"liste" | "neu" | "frage">("liste"), neuer = $state("");
 
-  let warOffen = false, hierbin = $state<Hierbin>();
+  let warOffen = false;
   $effect.pre(() => {
     const geradeAuf = offen && !warOffen;
     warOffen = offen;
     if (geradeAuf) untrack(() => {
-      schritt = ziel === "neu" ? "neu" : "liste"; name = ""; motiv = "kneipe"; fehler = "";
+      schritt = ziel === "neu" ? "neu" : "liste";
       if (ziel !== null && ziel !== "neu") waehlen(ziel);
     });
   });
@@ -38,15 +37,6 @@
     if (daten.laufend && !ziehen && id !== hier() && (buchungenHier().length || trinkgeld)) { neuer = id; schritt = "frage"; }
     else wechseln(id);
   }
-  function anlegen(e: Event) {
-    e.preventDefault();
-    const text = name.trim();
-    if (!text) return;
-    if (nameVergeben(text)) { fehler = "Den Namen gibt es schon."; return; }
-    const { id } = ortAnlegen(text, motiv);
-    hierbin?.fuerOrt(id);
-    waehlen(id);
-  }
 </script>
 
 <Blatt bind:offen titel={schritt === "neu" ? "Neuer Ort" : schritt === "frage" ? `Weiter in ${ortName(neuer)}` : ziehen ? "Wohin?" : "Wo bist du?"}>
@@ -58,14 +48,7 @@
     </div>
     <button class="neben" onclick={() => (schritt = "neu")}><Symbol bild="plus" />Neuer Ort</button>
   {:else if schritt === "neu"}
-    <form onsubmit={anlegen}>
-      <!-- svelte-ignore a11y_autofocus -->
-      <label class="fd">Name<input type="text" maxlength="60" bind:value={name} oninput={() => (fehler = "")} autofocus /></label>
-      <p class="fehl" role="alert">{fehler}</p>
-      <MotivWahl {motiv} reihe waehlen={(m) => (motiv = m)} />
-      <Hierbin bind:this={hierbin} />
-      <button class="haupt">Hier starten</button>
-    </form>
+    <NeuerOrt knopf="Hier starten" fertig={waehlen} />
   {:else}
     <p class="unter">{n ? `${getraenkeText(n)} ${n === 1 ? "ist" : "sind"}` : `${euro(kosten(buchungenHier()) + trinkgeld)} sind`}
       {hier() ? `bei ${ortName(hier())}` : "ohne Ort"} gebucht.</p>

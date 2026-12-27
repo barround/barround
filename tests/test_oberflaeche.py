@@ -1247,33 +1247,58 @@ def test_startseite_ohne_3d_zeigt_das_flache_bild(adresse, handy):
     expect(page.locator(".ok.an svg.sz")).to_have_count(1)
 
 
-def test_neuer_ort_mit_standort(adresse, handy):
-    """Die Lage ist beim Anlegen freiwillig, kommt gerundet an und hält das Buchen nicht auf."""
+def test_neuer_ort_mit_lage_und_karte(adresse, handy):
+    """Beim Anlegen gleich die Lage und die Getränkekarte wählen. Beides ist freiwillig, nichts davon legt den Ort schon an."""
+    karte = {"format": "roundbook-karte", "ort": "Zur Laterne", "valid_from": "2026-11-01", "label": "", "menu": {"version": 2, "currency": "EUR",
+             "categories": [{"id": "bier", "name": "Bier"}], "drinks": [{"id": "pils", "name": "Pils", "category": "bier", "sizes": [{"label": "0,5 l", "l": 0.5, "price": 3.9}]}]}}
     page = handy.new_page()
     page.goto(adresse.url)
     page.evaluate("""() => { window.gefragt = 0; navigator.geolocation.getCurrentPosition = (ja, nein) => { window.gefragt++; window.ja = ja; window.nein = nein; }; }""")
     knopf(page, "Los geht’s").click()
     knopf(page, "Ort anlegen").click()
-    page.get_by_label("Name").fill("Zum Anker")
-    schalter = page.get_by_label("Hier bin ich gerade")
-    expect(schalter).not_to_be_checked()
+    expect(knopf(page, "Standardkarte")).to_have_attribute("aria-pressed", "true")
+
+    # Die Karte bringt ihren Namen mit, solange noch keiner da steht
+    knopf(page, "Datei oder Link").click()
+    page.get_by_label("Kartendatei").set_input_files({"name": "karte.txt", "mimeType": "text/plain", "buffer": json.dumps(karte).encode()})
+    expect(page.get_by_role("dialog", name="Zur Laterne")).to_contain_text("1 Getränk")
+    knopf(page, "Übernehmen").click()
+    expect(knopf(page, "Datei oder Link")).to_have_attribute("aria-pressed", "true")
+    expect(page.get_by_text("Zur Laterne · 1 Getränk")).to_be_visible()
+    expect(page.get_by_label("Name")).to_have_value("Zur Laterne")
+
+    zeile = page.get_by_role("button", name=re.compile("^Lage und Blickrichtung"))
+    expect(zeile).to_contain_text("nicht angegeben")
+    zeile.click()
     assert page.evaluate("() => window.gefragt") == 0
-    schalter.check()
+    knopf(page, "Hier bin ich gerade").click()
     page.evaluate("() => window.nein({ code: 1 })")
     expect(page.get_by_text("Der Standort ist hier nicht erlaubt.")).to_be_visible()
-    expect(schalter).not_to_be_checked()
-    schalter.check()
-    page.evaluate("() => window.nein({ code: 3 })")
-    expect(page.get_by_text("Das Handy findet die Lage gerade nicht.")).to_be_visible()
-    expect(schalter).not_to_be_checked()
-    schalter.check()
-    knopf(page, "Hier starten").click()                            # die Lage ist noch gar nicht da
-    zum_preis(page, HELLES, "4,20")
-    assert "lage" not in abgelegt(page)["tabellen"]["orte"][0]
+    knopf(page, "Hier bin ich gerade").click()
     page.evaluate("() => window.ja({ coords: { latitude: 52.51627, longitude: 13.3777 } })")
-    page.wait_for_timeout(200)
+    knopf(page, "Übernehmen").click()
+    expect(zeile).to_contain_text("rund um 52,5° Nord, 13,4° Ost")
+    assert not abgelegt(page)["tabellen"]["orte"]
+
+    page.get_by_label("Name").fill("Zum Anker")
+    knopf(page, "Hier starten").click()
+    knopf(page, "Karte").click()
+    expect(page.get_by_text("3,90 €")).to_be_visible()
     [ort] = abgelegt(page)["tabellen"]["orte"]
-    assert (ort["name"], ort["lage"]) == ("Zum Anker", [52.5, 13.4])
+    assert (ort["name"], ort["lage"]) == ("Zum Anker", [52.5, 13.4]) and "52.51" not in json.dumps(abgelegt(page))
+    assert [k["ort_id"] for k in abgelegt(page)["tabellen"]["karten"]] == [ort["id"]]
+
+    # Zurück zur Standardkarte geht vor dem Anlegen mit einem Tipp
+    seite(page, adresse.url, "mehr/orte")
+    knopf(page, "Neuer Ort").click()
+    page.get_by_label("Name").fill("Zur Linde")
+    knopf(page, "Datei oder Link").click()
+    page.get_by_label("Kartendatei").last.set_input_files({"name": "karte.txt", "mimeType": "text/plain", "buffer": json.dumps(karte).encode()})
+    knopf(page, "Übernehmen").click()
+    expect(page.get_by_label("Name")).to_have_value("Zur Linde")
+    knopf(page, "Standardkarte").click()
+    knopf(page, "Anlegen").click()
+    expect(page.get_by_role("button", name=re.compile("^Zur Linde"))).to_contain_text("Standardkarte")
 
 
 def test_seite_eines_getraenks(adresse, handy):

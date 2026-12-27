@@ -5,7 +5,7 @@
   import { ortBildAendern } from "../../lib/daten/aktionen";
   import { app } from "../../lib/daten/app.svelte";
   import { wetterHolen, wetterVon } from "../../lib/daten/wetter.svelte";
-  import { achtel, lageText, RICHTUNGEN } from "../../lib/kern/himmel";
+  import { bildText } from "../../lib/kern/himmel";
   import type { Ort } from "../../lib/kern/typen";
   import { wetterText } from "../../lib/kern/wetter";
   import Blatt from "../../lib/ui/Blatt.svelte";
@@ -15,7 +15,7 @@
 
   let { ort }: { ort: Ort } = $props();
   let motivOffen = $state(false), lageOffen = $state(false);
-  const wo = $derived([ort.lage && lageText(ort.lage), ort.richtung != null && "Blick nach " + RICHTUNGEN[achtel(ort.richtung)]].filter(Boolean).join(", "));
+  const wo = $derived(bildText(ort.lage, ort.richtung));
   const wetter = $derived(wetterVon(ort, app.jetzt));
   $effect(() => { if (app.jetzt && ort.wetter && ort.lage) void wetterHolen(ort.lage); });
 </script>
