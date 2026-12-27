@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app, melden } from "../../lib/daten/app.svelte";
-  import { FASSUNG, jetztAktualisieren, nachUpdateSehen, neuDarin, offlineBereit, STAND } from "../../lib/daten/fassung.svelte";
+  import { FASSUNG, FASSUNG_TEXT, jetztAktualisieren, nachUpdateSehen, neuDarin, offlineBereit, STAND } from "../../lib/daten/fassung.svelte";
   import Titel from "../../lib/ui/Titel.svelte";
   import Zeile from "../../lib/ui/Zeile.svelte";
   import { gehe } from "../../lib/weg.svelte";
@@ -23,7 +23,7 @@
   </div>
 {/if}
 <div class="karte">
-  <div class="fz"><span>Fassung<small>{FASSUNG}{STAND ? ` · Stand ${STAND}` : ""}</small></span>{#if !app.neueFassung}<button class="chip" onclick={suchen}>Suchen</button>{/if}</div>
+  <div class="fz"><span>{FASSUNG_TEXT}<small>{FASSUNG}{STAND ? ` · Stand ${STAND}` : ""}</small></span>{#if !app.neueFassung}<button class="chip" onclick={suchen}>Suchen</button>{/if}</div>
   <div class="fz"><span>Ohne Netz<small>{bereit === null ? "wird geprüft" : bereit ? "Die App liegt ganz auf diesem Handy" : "Noch nicht, einmal mit Netz öffnen"}</small></span></div>
 </div>
 <div class="karte">

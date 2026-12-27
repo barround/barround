@@ -158,7 +158,7 @@
     {#if zuletzt}
       <button class="neben" onclick={zuruecknehmen}><Symbol bild="zurueck" />Zurück</button>
       {#if zuletztRunde}<button class="neben" onclick={nochmal}>Nochmal</button>
-      {:else if !zuletzt.fuer && !zuletzt.vom_haus}<button class="neben" onclick={() => { wer = ""; fuerOffen = true; }}>Für …</button>{/if}
+      {:else if !zuletzt.fuer && !zuletzt.vom_haus}<button class="neben" onclick={() => { wer = ""; fuerOffen = true; }}>Für wen?</button>{/if}
     {/if}
     <button class="haupt" onclick={() => gehe("karte")}><Symbol bild="karte" />Karte</button>
   </div>

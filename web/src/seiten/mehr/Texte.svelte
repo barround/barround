@@ -25,7 +25,9 @@
     <p>Bis du auf „Los geht’s“ tippst, speichert die App nichts. Danach liegt auch die App selbst auf dem Handy, damit sie ohne Netz läuft.</p>
     <h3>Was ins Netz geht</h3>
     <p>Die App lädt sich von ihrer Adresse und sieht dort nach, ob es eine neue Fassung gibt. Dabei sieht der Anbieter dieser Adresse deine IP-Adresse, wie bei jeder
-      Internetseite. Liegt die App auf GitHub Pages, ist das GitHub in den USA; dort wird die IP-Adresse gespeichert. Deine Daten sendet die App nicht. Es gibt keine Werbung, keine Auswertung und keine Dienste anderer Anbieter.</p>
+      Internetseite. Liegt die App auf GitHub Pages, ist das GitHub in den USA; dort wird die IP-Adresse gespeichert. Deine Daten sendet die App nicht. Es gibt keine Werbung und keine Auswertung.</p>
+    <p>Andere Anbieter fragt die App nur, wenn du eine Karte über einen Link lädst, und nur dieses eine Mal. Dropbox, GitHub oder Google sieht dabei deine IP-Adresse, den Link und dass der Abruf
+      von dieser App kommt. Die App merkt sich den Link nicht und sieht nie von selbst nach.</p>
     <h3>Promille</h3>
     <p>Die Schätzung wird auf dem Handy gerechnet und nicht gespeichert. Auch ältere Abende rechnen mit dem Gewicht, das jetzt eingetragen ist.</p>
     <h3>Namen</h3>
@@ -33,7 +35,7 @@
       Eine angefangene Runde merkt sich die App, bis du sie buchst, den Ort wechselst oder der Abend endet, spätestens bis zum nächsten Tag.</p>
     <h3>Karten weitergeben</h3>
     <p>Gibst du eine Karte als Datei weiter, stehen darin die Karte und der Name des Orts, sonst nichts. Die App schickt sie nirgendwohin; wem du sie gibst, entscheidest du. Eine Karte aus einer
-      Datei wird auf dem Handy geprüft und bleibt dort.</p>
+      Datei oder über einen Link wird auf dem Handy geprüft und bleibt dort.</p>
     <h3>Sicherung</h3>
     <p>Die Datei entsteht auf diesem Handy, die App schickt sie nirgendwohin. Darin stehen Abende mit Notizen und Namen, Orte mit Bild und Lage, Karten, Budget, Gewicht,
       Geschlecht, Aussehen und Sternbilder. Mit Passwort ist sie verschlüsselt, ohne kann sie jeder lesen, der sie bekommt. Wohin sie geht, entscheidest du; was ein

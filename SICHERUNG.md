@@ -37,7 +37,7 @@ Mehr → Meine Daten → „Sicherung speichern“, auch nach jedem Abend über 
 ## Karten
 
 Karten lassen sich einzeln als Datei weitergeben oder ablegen (Mehr → Orte und Karten → Ort → „Karte weitergeben“, auf Wunsch mit allen Fassungen) und wieder einlesen
-(„Karte aus Datei“). Abende stehen nicht darin.
+(„Karte einlesen“). Abende stehen nicht darin.
 
 ## Aufbau der Datei
 

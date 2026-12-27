@@ -1,7 +1,7 @@
 <!-- Mehr: die Einstellungen. Jede Zeile öffnet eine eigene Seite (#/mehr/…). -->
 <script lang="ts">
   import { app, daten } from "../lib/daten/app.svelte";
-  import { FASSUNG } from "../lib/daten/fassung.svelte";
+  import { FASSUNG_TEXT } from "../lib/daten/fassung.svelte";
   import { aussehen, budget, FARBEN, promilleAn } from "../lib/daten/geraet.svelte";
   import { sicherung, sicherungFaellig, sicherungText } from "../lib/daten/sicherung.svelte";
   import { euroKurz } from "../lib/kern/zeit";
@@ -49,7 +49,7 @@
     </div>
     <div class="karte">
       <Zeile text="Meine Daten" unter={sicherung.zeit ? `Sicherung ${sicherungText()}` : "Noch keine Sicherung"} marke={sicherungFaellig() ? "Sicherung fällig" : ""} tun={() => gehe("mehr", "daten")} />
-      <Zeile text="Info" unter={app.neueFassung ? "Neue Fassung verfügbar" : `Fassung ${FASSUNG}`} tun={() => gehe("mehr", "info")} />
+      <Zeile text="Info" unter={app.neueFassung ? "Neue Fassung verfügbar" : FASSUNG_TEXT} tun={() => gehe("mehr", "info")} />
     </div>
   {/if}
 </div>

@@ -6,9 +6,13 @@ import { KENNUNG } from "../name";
 
 declare const __FASSUNG__: string;
 declare const __STAND__: string;
+declare const __VOM__: string;
 export const FASSUNG: string = typeof __FASSUNG__ === "string" ? __FASSUNG__ : "entwicklung";
 /** Aus welchem Git-Stand GitHub diese Fassung gebaut hat; leer, wenn sie woanders gebaut ist. */
 export const STAND: string = typeof __STAND__ === "string" ? __STAND__ : "";
+const VOM: string = typeof __VOM__ === "string" ? __VOM__ : "";
+/** Für Menschen: „Beta vom 27. Dezember“. Kennung und Git-Stand stehen nur klein auf der Info-Seite. */
+export const FASSUNG_TEXT = /^\d{4}-\d\d-\d\d$/.test(VOM) ? `Beta vom ${new Date(VOM + "T12:00:00Z").toLocaleDateString("de-DE", { day: "numeric", month: "long", timeZone: "UTC" })}` : `Fassung ${FASSUNG}`;
 
 let registrierung: ServiceWorkerRegistration | null = null;
 let gewollt = false;

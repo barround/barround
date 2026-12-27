@@ -61,12 +61,13 @@
     {#if !runde}<button class="mini" onclick={() => gehe("karte", "runde")}><Symbol bild="runde" />Runde</button>{/if}</div>
   <Getraenke {karte} {zuletzt} marke={runde ? marke : undefined} nehmen={(w) => buchen.nehmen(w)} mischen={(g) => buchen.mischen(g)} zeigen={(g) => (seite = g)} />
 </div>
+{#snippet fehlt()}<button class="neben fehlt" onclick={() => { name = preis = groesse = fehler = ""; art = null; offen = true; }}>Steht nicht auf der Karte</button>{/snippet}
 <div class="unten"><div class="reihe">
-  <button class="neben" onclick={() => { name = preis = groesse = fehler = ""; art = null; offen = true; }}>Steht nicht auf der Karte</button>
   {#if runde}
+    {@render fehlt()}
     <div class="reihe zwei"><button class="neben" aria-label="Zurück" onclick={() => gehe("heute")}><Symbol bild="links" /></button>
       <button class="haupt" disabled={!n} onclick={() => (rundeOffen = true)}>{n ? `${getraenkeText(n)}, ${euro(tablettSumme(t))}` : "Getränke antippen"}</button></div>
-  {:else}<button class="neben" onclick={() => gehe("heute")}><Symbol bild="links" />Zurück</button>{/if}
+  {:else}<div class="reihe zwei"><button class="neben" aria-label="Zurück" onclick={() => gehe("heute")}><Symbol bild="links" /></button>{@render fehlt()}</div>{/if}
 </div></div>
 <Buchen bind:this={buchen} aufs={runde ? aufsTablett : undefined} />
 {#if seite}<GetraenkBlatt {karte} g={seite} ort={hier()} nehmen={(w) => { seite = null; buchen.nehmen(w); }} mischen={(g) => { seite = null; buchen.mischen(g); }} fertig={() => (seite = null)} />{/if}
@@ -87,3 +88,7 @@
     <button class="haupt">{runde ? "Merken" : "Merken und buchen"}</button>
   </form>
 </Blatt>
+
+<style>
+  .fehlt { padding: 0 10px; white-space: nowrap; font-size: min(17px, 4.7vw); }
+</style>

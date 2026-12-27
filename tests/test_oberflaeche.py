@@ -152,7 +152,7 @@ def test_ein_ganzer_abend_im_flugmodus(adresse, handy, browser):
     knopf(page, "Karte").click()
     knopf(page, "Schnaps").click()
     zum_preis(page, "Kräuterschnaps 2 cl", "2,50")
-    knopf(page, "Für …").click()
+    knopf(page, "Für wen?").click()
     page.get_by_label("Für wen?").fill("Bea")
     knopf(page, "Übernehmen").click()
     expect(kachel(page)).to_contain_text("6,70 €")
@@ -932,6 +932,50 @@ def test_die_karte_selbst_ist_das_formular(adresse, handy):
     expect(knopf(page, "Federweißer 0,5 l")).to_contain_text("5,00 €")
 
 
+def test_karte_ueber_einen_link(adresse, handy):
+    """Geholt wird erst nach dem Tippen, nur bei den erlaubten Anbietern, ohne Cookies und ohne die Seite zu verraten."""
+    page = handy.new_page()
+    losgehen(page, adresse.url)
+    karte = {"format": "roundbook-karte", "ort": "Zur Laterne", "valid_from": "2026-11-01", "label": "", "menu": {"version": 2, "currency": "EUR",
+             "categories": [{"id": "bier", "name": "Bier"}], "drinks": [{"id": "pils", "name": "Pils", "category": "bier", "sizes": [{"label": "0,5 l", "l": 0.5, "price": 3.9}]}]}}
+    geholt, antwort = [], {"status": 404, "body": ""}
+
+    def liefern(route):
+        geholt.append((route.request.url, route.request.headers))
+        route.fulfill(headers={"Access-Control-Allow-Origin": "*"}, content_type="text/plain", **antwort)
+    handy.route(re.compile("^https:"), liefern)
+
+    seite(page, adresse.url, "mehr/orte")
+    knopf(page, "Karte einlesen").click()
+    feld = page.get_by_label("Oder Link")
+
+    def laden(link: str) -> None:
+        feld.fill(link)
+        knopf(page, "Link laden").click()
+    laden("https://drive.google.com/file/d/abc/view")
+    expect(page.get_by_text("Google Drive gibt Dateien nicht heraus. Als Google-Dokument geht es.")).to_be_visible()
+    laden("https://karten.beispiel.test/karte.json")
+    expect(page.get_by_text("Es gehen Links von Dropbox, GitHub und Google-Dokumenten.")).to_be_visible()
+    assert geholt == []
+    ziel = "https://www.dropbox.com/scl/fi/abc/karte.txt?rlkey=xyz&dl=0"
+    laden(ziel)
+    expect(page.get_by_text("Unter dem Link liegt keine freigegebene Karte.")).to_be_visible()
+    antwort |= {"status": 200, "body": "<!doctype html><title>Anmelden</title>"}
+    laden(ziel)
+    expect(knopf(page, "Link laden")).to_be_enabled()
+    expect(page.get_by_text("Unter dem Link liegt keine freigegebene Karte.")).to_be_visible()
+    antwort["body"] = "\ufeff" + json.dumps(karte)
+    laden(ziel)
+    expect(page.get_by_role("heading", name="Zur Laterne")).to_be_visible()
+    knopf(page, "Übernehmen").click()
+    expect(page.get_by_role("heading", name="Zur Laterne")).to_be_visible()
+    assert {u for u, _ in geholt} == {"https://dl.dropboxusercontent.com/scl/fi/abc/karte.txt?rlkey=xyz"} and len(geholt) == 3
+    assert all("referer" not in k and "cookie" not in k for _, k in geholt)
+    assert "dropbox" not in json.dumps(abgelegt(page))
+    # Die Inhaltsregeln: alles andere bleibt gesperrt
+    assert page.evaluate("() => fetch('https://karten.beispiel.test/').then(() => 'ging', () => 'gesperrt')") == "gesperrt"
+
+
 def test_ein_neues_blatt_ueberlebt_das_schliessen_des_alten(adresse, handy):
     """Der Browser meldet das Schließen verspätet. Ist bis dahin schon das nächste Blatt offen, darf die Meldung es nicht mitnehmen."""
     page = handy.new_page()
@@ -1038,7 +1082,7 @@ def test_ohne_ort_ist_jedes_mal_eine_andere_bar(adresse, handy):
     expect(knopf(page, "Helles vom Fass 0,5 l")).to_contain_text("4,80 €")
     knopf(page, "Schnaps").click()
     expect(knopf(page, "Wodka mischen")).to_contain_text("ab 8,50 €")
-    expect(knopf(page, "Whisky mischen")).to_contain_text("Preis?")
+    expect(knopf(page, "Whisky mischen")).not_to_contain_text("€")
 
 
 def test_neuer_ort_mit_standort(adresse, handy):

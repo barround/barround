@@ -27,7 +27,7 @@
   <div class="karte">{#each daten.offeneOrte as o (o.id)}<Zeile text={o.name} unter={kartenStand(o.id)} tun={() => gehe("mehr", "ort", o.id)} />{/each}</div>
 {/if}
 <div class="reihe gleich"><button class="neben" onclick={() => { name = fehler = ""; motiv = "kneipe"; offen = true; }}><Symbol bild="plus" />Neuer Ort</button>
-  <button class="neben" onclick={() => einlesen.auswaehlen()}>Karte aus Datei</button></div>
+  <button class="neben" onclick={() => einlesen.auswaehlen()}>Karte einlesen</button></div>
 <KarteEinlesen bind:this={einlesen} fertig={(id) => gehe("mehr", "ort", id)} />
 
 <Blatt bind:offen titel="Neuer Ort">

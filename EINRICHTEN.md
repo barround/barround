@@ -28,6 +28,20 @@ Handys; wer schon drin ist, bleibt drin.
 - **Android (Chrome):** Adresse öffnen, Menü ⋮ → „Zum Startbildschirm hinzufügen“.
 - **iPhone (Safari):** Adresse öffnen, Teilen → „Zum Home-Bildschirm“, **dann erst dort** loslegen. Die App auf dem Home-Bildschirm hat einen eigenen Speicher.
 
+## Eine Karte für alle bereitstellen
+
+Mehr → Orte und Karten → Ort → „Karte weitergeben“ macht aus einer Karte eine Datei. Statt sie herumzuschicken, kann man sie ablegen und den Link verteilen; eingelesen wird er unter
+„Karte einlesen“. Den Link nicht öffentlich zeigen: Wer ihn hat, sieht die Karte.
+
+| Wo | Wie |
+|---|---|
+| Dropbox | Datei hochladen, „Link kopieren“ |
+| Google | leeres Dokument anlegen, den ganzen Inhalt der Datei hineinkopieren, freigeben für „Jeder mit dem Link“ |
+| GitHub Gist | „Create secret gist“, Inhalt hineinkopieren; der Kontoname steht im Link |
+
+Dateien in Google Drive gehen nicht, Google gibt sie an andere Webseiten nicht heraus. Neue Preise kommen nicht von selbst: Jeder liest den Link noch einmal ein, eigene Änderungen bleiben dabei. Für einen eigenen
+Server dessen Adresse in `web/src/lib/kern/kartenlink.ts` eintragen; er muss `Access-Control-Allow-Origin` senden.
+
 ## Am Rechner
 
 Dafür braucht es [Node.js](https://nodejs.org) ab Fassung 24. Im Ordner `web/`:

@@ -59,7 +59,7 @@
   <div class="fz"><span>{kartenStand(ort.id)}<small>{getraenkeText(karte.drinks.filter((d) => !d.hidden).length)}{eigene ? ` · ${eigene} selbst geändert` : ""}</small></span></div>
   <Zeile text="Karte ansehen" tun={() => gehe("mehr", "karte", ort.id)} />
   <Zeile text="Karte ändern" tun={() => gehe("aendern", ort.id, "ort")} />
-  <Zeile text="Andere Karte aus Datei" tun={() => einlesen.auswaehlen()} />
+  <Zeile text="Andere Karte einlesen" tun={() => einlesen.auswaehlen()} />
   <Zeile text="Karte weitergeben" tun={() => { alleFassungen = false; weiterFehler = ""; weiterOffen = true; }} />
   {#if fassung}<Zeile text="Preisverlauf" tun={() => gehe("mehr", "preise", ort.id)} />{/if}
 </div>

@@ -7,7 +7,7 @@ type Kurz = [id: string, name: string, abv: number, groessen: string, mischbar?:
 
 const KARTE: [id: string, name: string, getraenke: Kurz[]][] = [
   ["bier", "Bier", [
-    ["helles", "Helles vom Fass", 4.9, "0,3 l|0,5 l|1 l"], ["pils", "Pils", 4.9, "0,3 l|0,5 l"], ["hefeweizen", "Hefeweizen", 5.3, "0,5 l"],
+    ["helles", "Helles vom Fass", 4.9, "0,3 l|0,5 l|1 l"], ["pils", "Pils", 4.9, "0,3 l|0,5 l"], ["export-flasche", "Export aus der Flasche", 5.2, "0,33 l|0,5 l"], ["hefeweizen", "Hefeweizen", 5.3, "0,5 l"],
     ["dunkles", "Dunkles", 5, "0,5 l"], ["kellerbier", "Kellerbier", 5.1, "0,5 l"], ["koelsch", "Kölsch", 4.8, "0,2 l"],
     ["radler", "Radler", 2.5, "0,5 l"], ["colaweizen", "Colaweizen", 2.7, "0,5 l"],
     ["alkoholfreies-helles", "Alkoholfreies Helles", 0, "0,5 l"], ["alkoholfreies-weizen", "Alkoholfreies Weizen", 0, "0,5 l"]]],

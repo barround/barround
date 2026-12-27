@@ -70,7 +70,7 @@
     {/if}
     {#if l.length}
       <div class="kacheln">
-        <div class="kc"><b>{l.length}</b><span>{l.length === 1 ? "Abend" : "Abende"}, {orte.length} {orte.length === 1 ? "Ort" : "Orte"}</span></div>
+        <div class="kc"><b>{l.length}</b><span>{l.length === 1 ? "Abend" : "Abende"}, {orte.length}&nbsp;{orte.length === 1 ? "Ort" : "Orte"}</span></div>
         <div class="kc"><b>{getraenke}</b><span>{getraenke === 1 ? "Getränk" : "Getränke"}</span></div>
         <div class="kc"><b>{euroKurz(Math.round(summe / l.length))}</b><span>je Abend</span></div>
         {#if budget.tag}<div class="kc"><b>{imBudget} von {l.length}</b><span>im Tagesbudget</span></div>{/if}
@@ -126,8 +126,10 @@
   .zwoelf { gap: 4px; }
   .zwoelf i { border-radius: 7px; }
   .kacheln { margin: 20px 0 14px; }
-  .kacheln > :last-child:nth-child(odd) { grid-column: 1 / -1; }
   .kc b { font-size: clamp(22px, 7vw, 32px); }
+  .kacheln:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .kacheln:has(> :nth-child(3):last-child) .kc { padding: 14px 10px; border-radius: 22px; }
+  .kacheln:has(> :nth-child(3):last-child) b { font-size: clamp(18px, 5.6vw, 24px); }
   .wf { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 0; }
   .wf + .wf { border-top: 1px solid var(--trenn); }
   .wf span { font-weight: 600; overflow-wrap: break-word; }

@@ -14,7 +14,7 @@ dauert ein paar Minuten.
 - **Startseite:** Jeder Ort hat ein gezeichnetes Bild aus achtzehn Motiven. Sonne, Mond, Jahreszeit und Lichter folgen Datum und Uhrzeit, mit Lage auch dem Ort.
 - **Umsehen:** Fünf Motive gibt es in 3D, dazu neun Wahrzeichen aus aller Welt auf „Weltreise“. Wer einen Stern antippt, findet sein Sternbild.
 - **Heute:** Die ganze Zeile bucht noch eins. Was man an diesem Ort oft trinkt, steht unter „Wie immer“. „Zurück“ nimmt das Letzte zurück.
-- **Karte:** Suche, Kategorien, Größen und Mischungen. An einem neuen Ort liegt eine Standardkarte mit 45 Getränken ohne Preise; den Preis fragt die App beim ersten Mal.
+- **Karte:** Suche, Kategorien, Größen und Mischungen. An einem neuen Ort liegt eine Standardkarte mit 46 Getränken ohne Preise; den Preis fragt die App beim ersten Mal.
   Ohne Ort gilt ein Preis nur für diesen Tag.
   Was fehlt, schreibt man dazu, auch Eintritt oder Essen („Kein Getränk“). Ein Tipp auf den Namen zeigt Vol.-%, Allergene und wie oft man es hier hatte.
 - **Karte ändern** (Mehr → Modus → Bearbeiten): direkt auf der Karte, jede Änderung gilt sofort und lässt sich zurücknehmen. Karten lassen sich als Datei
@@ -32,8 +32,8 @@ dauert ein paar Minuten.
 ## Datenschutz in Kürze
 
 Die App besteht nur aus fertigen Dateien. Gespeichert wird erst nach „Los geht's“, und zwar unverschlüsselt im Speicher des Browsers. Nach dem Laden sieht
-sie nur bei ihrer eigenen Adresse nach, ob es eine neue Fassung gibt; Daten sendet sie nicht. Wer die App hostet, sieht dabei IP-Adressen, bei GitHub Pages ist das GitHub. Zwei Tests prüfen das bei jeder Änderung, und die
-Inhaltsregeln der Seite (CSP) lassen Verbindungen zu anderen Adressen gar nicht zu. Was man löscht, ist sofort vom Handy weg; in früher
+sie nur bei ihrer eigenen Adresse nach, ob es eine neue Fassung gibt; Daten sendet sie nicht. Wer die App hostet, sieht dabei IP-Adressen, bei GitHub Pages ist das GitHub. Eine Ausnahme: Lädt man eine Karte über einen Link,
+fragt das Handy einmal bei Dropbox, GitHub oder Google nach. Andere Adressen lassen die Inhaltsregeln der Seite (CSP) nicht zu, Tests prüfen das bei jeder Änderung. Was man löscht, ist sofort vom Handy weg; in früher
 gespeicherten Sicherungsdateien steht es weiter. Ausführlich in der App unter
 **Mehr → Info → So verarbeitet die App deine Daten**.
 

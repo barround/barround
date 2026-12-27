@@ -1,12 +1,14 @@
 // Bau der App: Das Ergebnis sind reine Dateien, die unter jedem Pfad laufen (alle Verweise sind relativ). Dazu drei kleine Zusatzstücke: Der Name der App kommt aus src/lib/name.ts in Seitentitel und
 // Manifest, und der Service Worker bekommt die Liste aller gebauten Dateien, damit die App vollständig auf dem Gerät
-// landet und danach ohne Netz startet. Dazu die Inhaltsregeln (CSP): Der Browser lässt nur eigene Dateien zu, und die App kann
-// keine Daten an eine andere Adresse senden.
+// landet und danach ohne Netz startet. Dazu die Inhaltsregeln (CSP): Der Browser lässt nur eigene Dateien zu, und abrufen
+// kann die App außer bei sich selbst nur bei den Anbietern für Karten über einen Link (kern/kartenlink.ts).
+import { execFileSync } from "node:child_process";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { defineConfig, type Plugin } from "vite";
+import { KARTENQUELLEN } from "./src/lib/kern/kartenlink";
 import { KENNUNG, NAME } from "./src/lib/name.ts";
 
 function dateienIn(ordner: string): string[] {
@@ -18,6 +20,8 @@ function dateienIn(ordner: string): string[] {
 
 // Der Git-Stand, wenn GitHub baut; am eigenen Rechner leer
 const STAND = (process.env.GITHUB_SHA ?? "").slice(0, 7);
+// Der Tag des letzten Commits, nicht des Baus: Sonst sähe dieselbe Fassung nach jedem Bau anders aus. Leer ohne Git
+const VOM = (() => { try { return execFileSync("git", ["log", "-1", "--format=%cs"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; } })();
 
 // Fassung = Prüfsumme über Quelltext, öffentliche Dateien und Paketliste: ändert sich bei jedem Update
 const FASSUNG = (() => {
@@ -49,7 +53,7 @@ function name(): Plugin {
 
 // GitHub Pages schickt keine eigenen Kopfzeilen, darum stehen die Regeln in der Seite selbst. Beim Entwickeln fehlen sie,
 // der Entwicklungsserver braucht eingebettete Skripte.
-const REGELN = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", "connect-src 'self'",
+const REGELN = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", `connect-src 'self' ${KARTENQUELLEN.join(" ")}`,
   "worker-src 'self'", "manifest-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'"].join("; ");
 
 function inhaltsregeln(): Plugin {
@@ -81,7 +85,7 @@ function dienstarbeiter(): Plugin {
 export default defineConfig({
   base: "./",
   plugins: [svelte(), name(), inhaltsregeln(), dienstarbeiter()],
-  define: { __FASSUNG__: JSON.stringify(FASSUNG), __STAND__: JSON.stringify(STAND) },
+  define: { __FASSUNG__: JSON.stringify(FASSUNG), __STAND__: JSON.stringify(STAND), __VOM__: JSON.stringify(VOM) },
   build: { target: "es2022", sourcemap: false, assetsInlineLimit: 0 },
   test: { include: ["tests/**/*.test.ts"] },
 });
