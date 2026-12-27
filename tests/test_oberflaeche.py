@@ -1211,16 +1211,20 @@ def test_startseite_aus_dem_3d_modell(adresse, handy):
     assert bildpunkte(page) == ohne
 
 
-def test_nach_dem_neuladen_auf_android_ohne_volle_flaeche(adresse, browser):
-    """Chrome verschiebt die installierte App sonst nach unten, bis man sie neu öffnet. Das iPhone behält die volle Fläche."""
-    for geraet, danach in (("Linux; Android 16; Pixel", False), ("iPhone; CPU iPhone OS 19_0 like Mac OS X", True)):
-        umfeld = browser.new_context(user_agent=f"Mozilla/5.0 ({geraet})")
+def test_hoehe_auf_android(adresse, browser):
+    """Chrome rechnet nach dem Neuladen einer installierten App eine Adressleiste zu viel in die Höhe. Hier liefert nur innerHeight den wahren Wert."""
+    for geraet, android in (("Linux; Android 16; Pixel", True), ("iPhone; CPU iPhone OS 19_0 like Mac OS X", False)):
+        umfeld = browser.new_context(user_agent=f"Mozilla/5.0 ({geraet})", viewport={"width": 427, "height": 917})
         page = umfeld.new_page()
+        hoehe = lambda: page.locator("#app").bounding_box()["height"]
         voll = lambda: "viewport-fit=cover" in page.locator("meta[name=viewport]").get_attribute("content")
         page.goto(adresse.url)
-        assert voll()
+        page.locator(".app h1, .app h2").first.wait_for()
+        assert hoehe() == 917 and voll()
+        page.add_init_script("Object.defineProperty(window, 'innerHeight', { get: () => 861 })")
         page.reload()
-        assert voll() is danach
+        page.locator(".app h1, .app h2").first.wait_for()
+        assert hoehe() == (861 if android else 917) and voll() is not android
         umfeld.close()
 
 

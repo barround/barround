@@ -14,6 +14,7 @@ html[data-ruhe="an"] *, html[data-ruhe="an"] *::before, html[data-ruhe="an"] *::
 
 /* Rahmen: oben die Seite (.in, sie rollt), unten Knöpfe und Leiste (.unten) */
 #app { height: 100dvh; }
+html[data-android] #app { height: min(100svh, var(--hoch, 100svh)); }     /* siehe thema.js */
 .app { height: 100%; max-width: 520px; margin: 0 auto; position: relative; display: flex; flex-direction: column; overflow: hidden;
   isolation: isolate; background: radial-gradient(120% 62% at 50% -14%, var(--g, var(--glut)), transparent 72%), var(--bg); }
 .in { flex: 1; overflow-y: auto; scrollbar-width: none; padding: max(18px, env(safe-area-inset-top)) 20px 190px; }

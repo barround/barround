@@ -9,6 +9,15 @@
   $effect(() => { if (app.neueFassung) neuDarin().then((l) => (neues = l)); });
   let bereit = $state<boolean | null>(null);
   offlineBereit().then((x) => (bereit = x));
+  // Wie hoch der Browser den Bildschirm meldet, für den Fall, dass die Leiste unten verrutscht
+  let hoehen = $state("");
+  $effect(() => {
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.cssText = "position:fixed;visibility:hidden;width:0";
+    const mass = (h: string) => { probe.style.height = h; return Math.round(probe.getBoundingClientRect().height); };
+    hoehen = [`innen ${innerHeight}`, ...["svh", "dvh", "lvh"].map((e) => `${e} ${mass("100" + e)}`), `ganz ${screen.height}`].join(" · ");
+    probe.remove();
+  });
   async function suchen() {
     const da = await nachUpdateSehen();
     melden(da ? "Neue Fassung wird geladen" : navigator.onLine ? "Du hast die neueste Fassung" : "Ohne Netz geht das nicht");
@@ -25,6 +34,7 @@
 <div class="karte">
   <div class="fz"><span>{FASSUNG_TEXT}<small>{FASSUNG}{STAND ? ` · Stand ${STAND}` : ""}</small></span>{#if !app.neueFassung}<button class="chip" onclick={suchen}>Suchen</button>{/if}</div>
   <div class="fz"><span>Ohne Netz<small>{bereit === null ? "wird geprüft" : bereit ? "Die App liegt ganz auf diesem Handy" : "Noch nicht, einmal mit Netz öffnen"}</small></span></div>
+  <div class="fz"><span>Bildschirmhöhe<small>{hoehen}</small></span></div>
 </div>
 <div class="karte">
   <Zeile text="So verarbeitet die App deine Daten" tun={() => gehe("mehr", "text", "daten")} />
