@@ -15,7 +15,11 @@ const ABLAGE = KENNUNG + FASSUNG;
 const START = new URL("./", self.location).href;
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(ABLAGE).then((c) => c.addAll(DATEIEN.map((d) => new Request(d, { cache: "reload" })))));
+  e.waitUntil(caches.open(ABLAGE).then((c) => Promise.all(DATEIEN.map(async (d) => {
+    // In assets/ steht die Prüfsumme im Namen: Gleicher Name heißt gleiche Datei, die liegt dann schon hier
+    const da = d.startsWith("assets/") && await caches.match(new URL(d, self.location).href);
+    await (da ? c.put(d, da) : c.add(new Request(d, { cache: "reload" })));
+  }))));
 });
 
 self.addEventListener("activate", (e) => {

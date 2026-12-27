@@ -254,8 +254,14 @@ def test_neue_fassung_sagt_was_neu_ist(adresse, handy):
     bisher = json.loads((WEB_DIST / "aenderungen.json").read_text(encoding="utf-8"))
     adresse.ersetzt |= {"sw.js": arbeiter.replace(alte, "neuefassung"), "aenderungen.json": json.dumps(["Zettel lassen sich teilen", *bisher])}
     seite(page, adresse.url, "mehr/info")
+    adresse.anfragen.clear()
     knopf(page, "Suchen").click()
     expect(page.get_by_text("Neue Fassung ist da")).to_be_visible()
+    # Geladen wird nur, was sich geändert hat; abgelegt ist trotzdem alles
+    geholt = [pfad for _, pfad in adresse.anfragen]
+    assert any(p.endswith("/thema.js") for p in geholt) and not [p for p in geholt if "/assets/" in p]
+    alt_neu = page.evaluate("async (namen) => Promise.all(namen.map(async (n) => (await (await caches.open(n)).keys()).map((r) => r.url).sort()))", ["bar-tracker-" + alte, "bar-tracker-neuefassung"])
+    assert alt_neu[0] == alt_neu[1] and any("/assets/" in u for u in alt_neu[0])
     expect(page.locator(".neu")).to_have_text("Zettel lassen sich teilen")
     assert "bar-tracker-" + alte in vorher and len(page.evaluate("async () => await caches.keys()")) == 2
     page.get_by_role("button", name=re.compile("^Neue Fassung ist da")).click()
@@ -1167,6 +1173,11 @@ def bildpunkte(page: Page) -> str:
         k.getContext('2d').drawImage(c, 0, 0, 98, 211); r(k.toDataURL()); }))""").encode()).hexdigest()
 
 
+def leeres_bild(page: Page) -> str:
+    leer = "(() => { const k = document.createElement('canvas'); k.width = 98; k.height = 211; return k.toDataURL(); })()"
+    return hashlib.sha256(page.evaluate(leer).encode()).hexdigest()
+
+
 def test_startseite_aus_dem_3d_modell(adresse, handy):
     """Das Motiv wird einmal gerechnet, kippt mit dem Handy und braucht in Ruhe keine Rechenzeit."""
     handy.add_init_script("""(() => { const alt = requestAnimationFrame; window.bilder = 0; window.requestAnimationFrame = f => alt(t => { window.bilder++; f(t); });
@@ -1174,10 +1185,9 @@ def test_startseite_aus_dem_3d_modell(adresse, handy):
         if (window.DeviceOrientationEvent) DeviceOrientationEvent.requestPermission = async () => 'granted'; })()""")          # die gibt es auch in Chrome, nicht nur auf dem iPhone
     page = handy.new_page()
     motiv_pub(page, adresse)
-    leer = "(() => { const k = document.createElement('canvas'); k.width = 98; k.height = 211; return k.toDataURL(); })()"
     seite(page, adresse.url, "ort")
     expect(page.locator(".ok.an svg")).to_have_count(0)                  # kein flaches Bild darunter
-    leeres = hashlib.sha256(page.evaluate(leer).encode()).hexdigest()
+    leeres = leeres_bild(page)
 
     def ruht() -> str:
         """Wartet, bis zwei Sekunden lang kein Bild mehr gerechnet wurde."""
@@ -1236,6 +1246,28 @@ def test_flache_motive_laden_kein_3d(adresse, handy):
     expect(page.locator(".ok.an svg.sz")).to_have_count(1)
     page.wait_for_timeout(500)
     assert not [u for u in geladen if "umsehen" in u or "startbild" in u]
+
+
+def test_oberflaechen_kommen_nur_fuers_pub_und_duerfen_fehlen(adresse, browser):
+    """Fehlen die fertigen Oberflächen, rechnet die Startseite das Pub ohne sie. Motive, die sie nicht brauchen, holen sie gar nicht."""
+    for motiv, gefragt in (("strandbar", False), ("pub", True)):
+        # Ohne Service Worker, sonst liefert der die fehlenden Dateien aus seiner Ablage
+        umfeld = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
+        umfeld.route("**/*.webp", lambda r: r.abort())
+        page = umfeld.new_page()
+        geladen: list[str] = []
+        page.on("request", lambda r, geladen=geladen: geladen.append(r.url))
+        startseite(page, adresse.url, ("Zur Laterne", motiv))
+        expect(page.locator(".drei canvas")).to_have_count(1)
+        leer = leeres_bild(page)
+        for _ in range(60):
+            if bildpunkte(page) != leer:
+                break
+            page.wait_for_timeout(250)
+        else:
+            raise AssertionError(f"{motiv}: Die Fläche bleibt leer")
+        assert any(u.endswith(".webp") for u in geladen) is gefragt
+        umfeld.close()
 
 
 def test_startseite_ohne_3d_zeigt_das_flache_bild(adresse, handy):

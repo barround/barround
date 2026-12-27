@@ -16,7 +16,7 @@ def test_verweise_in_der_doku_fuehren_irgendwohin():
 def test_keine_mailadressen_schluessel_und_lokalen_pfade():
     """Namen und Orte kann ein Test nicht erkennen, darauf achtet, wer etwas ändert (CLAUDE.md)."""
     git = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=REPO, capture_output=True, text=True)
-    dateien = [REPO / z for z in git.stdout.splitlines() if z != "LICENSE" and not z.endswith((".png", "package-lock.json"))]
+    dateien = [REPO / z for z in git.stdout.splitlines() if z != "LICENSE" and not z.endswith((".png", ".webp", "package-lock.json"))]
     assert len(dateien) > 100
     muster = re.compile(r"[\w.+-]+@[\w-]+\.(?:de|com|net|org|app)\b|BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_\w{20}|[A-Z]:[\\/]Users|/mnt/[a-z]/|/home/\w")
     assert muster.search("mail an jemand@example.org")
