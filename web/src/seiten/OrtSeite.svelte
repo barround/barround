@@ -3,9 +3,10 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { kannUmsehen } from "../lib/bild/motive";
+  import { niederschlag } from "../lib/bild/zeichnen";
   import { abendOeffnen, nochOffen } from "../lib/daten/aktionen";
   import { app, buchungenVon, daten, melden, ortName } from "../lib/daten/app.svelte";
-  import { still } from "../lib/daten/geraet.svelte";
+  import { aussehen, still } from "../lib/daten/geraet.svelte";
   import { wetterHolen, wetterVon } from "../lib/daten/wetter.svelte";
   import { MITTE } from "../lib/kern/himmel";
   import { motivVon } from "../lib/bild/motive";
@@ -13,6 +14,7 @@
   import { abendSumme, anzahl, getraenkeText, orteDesAbends } from "../lib/kern/zahlen";
   import { wetterText } from "../lib/kern/wetter";
   import { euro, ms, tagText, tagVon, uhrzeit } from "../lib/kern/zeit";
+  import { neigenErlauben, neigungHoeren } from "../lib/ui/neigung";
   import Leiste from "../lib/ui/Leiste.svelte";
   import Ortsbild from "../lib/ui/Ortsbild.svelte";
   import Zeile from "../lib/ui/Zeile.svelte";
@@ -42,9 +44,41 @@
   onMount(() => {
     reihe.scrollLeft = stelle * reihe.clientWidth;
     const uhr = setTimeout(() => (kommt = false), 4400);
-    return () => { clearTimeout(uhr); fenster?.zu(true); };
+    return () => { clearTimeout(uhr); fenster?.zu(true); bilder?.zu(); };
   });
-  const blaettern = () => { stelle = Math.max(0, Math.min(n - 1, Math.round(reihe.scrollLeft / (reihe.clientWidth || 1)))); };
+
+  // Motive, die es in 3D gibt, zeigt eine gemeinsame Fläche hinter der Reihe. Geht das nicht, zeichnet der Ort sein flaches Bild wie bisher
+  let flaeche: HTMLElement, bilder = $state.raw<ReturnType<typeof import("../lib/umsehen/startbild")["startbilderIn"]> | null>(null);
+  let ohne3d = $state(false), steht = $state<Record<string, boolean>>({}), kommt3d = false;
+  const in3d = (o: Ort) => !ohne3d && kannUmsehen(o.motiv);
+  const motive = $derived(orte.map((o) => {
+    if (!in3d(o)) return null;
+    const w = wetterVon(o, app.jetzt);
+    return { id: o.id, motiv: motivVon(o.motiv), name: o.name, lage: o.lage ?? MITTE, richtung: o.richtung ?? null, zeit, wetter: w?.art, liegt: w?.liegt };
+  }));
+  $effect(() => {
+    if (bilder) bilder.setzen(motive, stelle);
+    else if (!kommt3d && motive.some(Boolean)) {
+      kommt3d = true;
+      import("../lib/umsehen/startbild").then(({ startbilderIn }) => {
+        if (!flaeche?.isConnected) return;
+        const b = startbilderIn(flaeche, { ruhig: still, fertig: (id) => { if (!untrack(() => steht[id])) steht[id] = true; }, verloren: () => { ohne3d = true; } });
+        b.rollen(reihe.scrollLeft / (reihe.clientWidth || 1));
+        bilder = b;
+      }).catch((e) => { console.warn("3D-Bild", e); ohne3d = true; });
+    }
+  });
+  $effect(() => {
+    if (!bilder || !aussehen.kippen || still()) return;
+    const b = bilder, ab = neigungHoeren((x, y) => { if (!flaeche.closest(".umauf")) b.neigen(x, y); });     // nicht unter „Umsehen“
+    // Das iPhone will nach jedem Start ein Tippen, bevor es die Neigung wieder hergibt
+    const einmal = () => void neigenErlauben();
+    addEventListener("pointerup", einmal, { once: true });
+    return () => { ab(); removeEventListener("pointerup", einmal); b.neigen(0, 0); };
+  });
+  const maus = (e: PointerEvent) => { if (e.pointerType === "mouse" && !still()) bilder?.neigen((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); };
+
+  const blaettern = () => { bilder?.rollen(reihe.scrollLeft / (reihe.clientWidth || 1)); stelle = Math.max(0, Math.min(n - 1, Math.round(reihe.scrollLeft / (reihe.clientWidth || 1)))); };
   const springen = (k: number) => reihe.scrollTo({ left: k * reihe.clientWidth, behavior: still() ? "auto" : "smooth" });
 
   let blatt = $state(false), ziel = $state<string | null>(null);
@@ -72,13 +106,15 @@
   }
 </script>
 
-<div class="voll" class:kommt style="--unten: {hoehe}px">
+<!-- svelte-ignore a11y_no_static_element_interactions (die Maus kippt nur das Bild) -->
+<div class="voll" class:kommt style="--unten: {hoehe}px" onpointermove={maus}>
+  <div class="drei" bind:this={flaeche} aria-hidden="true"></div>
   <div class="orte" bind:this={reihe} onscroll={blaettern}>
     {#each orte as o, k (o.id)}
       {@const w = wetterVon(o, app.jetzt)}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (dafür gibt es den Knopf „Umsehen“) -->
       <section class="ok" class:an={k === stelle} class:um={kannUmsehen(o.motiv)} aria-label={o.name} onclick={umsehen}>
-        <Ortsbild motiv={o.motiv} name={o.name} lage={o.lage} richtung={o.richtung} wetter={w} {zeit} />
+        {#if in3d(o)}{@html niederschlag(steht[o.id] ? w?.art : undefined)}{:else}<Ortsbild motiv={o.motiv} name={o.name} lage={o.lage} richtung={o.richtung} wetter={w} {zeit} />{/if}
         <h2>{o.name}</h2><p>{da(o.id)}{w ? " · " + wetterText(w) : ""}</p>
       </section>
     {/each}
@@ -116,6 +152,7 @@
 <OrtBlatt bind:offen={blatt} {ziel} fertig={() => gehe("heute")} />
 
 <style>
+  .drei, .drei :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
   .um { cursor: pointer; }
   .oben { position: absolute; inset: 0 0 auto; z-index: 1; padding: max(20px, env(safe-area-inset-top)) 22px 0; pointer-events: none; transition: opacity .45s; }
   .oben > :global(*) { pointer-events: auto; }

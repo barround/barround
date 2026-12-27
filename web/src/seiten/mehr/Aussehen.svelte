@@ -1,7 +1,9 @@
 <script lang="ts">
   import { aussehen, aussehenSpeichern, FARBEN, fuehlen, kannVibrieren, type Modus } from "../../lib/daten/geraet.svelte";
+  import { kannNeigen, neigenErlauben } from "../../lib/ui/neigung";
   import Titel from "../../lib/ui/Titel.svelte";
   const MODI: [Modus, string][] = [["auto", "System"], ["hell", "Hell"], ["dunkel", "Dunkel"]];
+  async function kippen(an: boolean) { aussehen.kippen = an && await neigenErlauben(); aussehenSpeichern(); }
 </script>
 
 <Titel text="Aussehen" zurueck={["mehr"]} />
@@ -18,6 +20,9 @@
 </div></div>
 <div class="karte">
   <label class="fz"><span>Bewegung</span><input type="checkbox" bind:checked={() => !aussehen.ruhe, (an) => { aussehen.ruhe = !an; aussehenSpeichern(); }} /></label>
+  {#if kannNeigen}
+    <label class="fz"><span>Bilder kippen<small>Der Startseite, mit dem Handy</small></span><input type="checkbox" bind:checked={() => aussehen.kippen && !aussehen.ruhe, (an) => void kippen(an)} disabled={aussehen.ruhe} /></label>
+  {/if}
   {#if kannVibrieren}
     <label class="fz"><span>Vibration</span><input type="checkbox" bind:checked={aussehen.vibration} onchange={() => { aussehenSpeichern(); fuehlen("buchen"); }} /></label>
   {/if}

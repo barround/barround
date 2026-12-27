@@ -1,6 +1,7 @@
 // Einstellungen: Promille-Angaben, Budget, Aussehen, Vibration. Sie liegen wie alles nur auf diesem Gerät. Geschrieben
 // wird erst, wenn man etwas ändert.
 
+import { neigenFragt } from "../ui/neigung";
 import { app, lokal, lokalSetzen } from "./app.svelte";
 import type { Budget } from "../kern/zahlen";
 
@@ -31,6 +32,8 @@ export const aussehen = $state({
   modus: (lokal("modus") ?? "auto") as Modus,
   ruhe: lokal("ruhe") === "an",                // keine Bewegung
   vibration: lokal("vibration") !== "aus",
+  // Auf dem iPhone erst nach dem Einschalten: Es fragt dafür um Erlaubnis
+  kippen: (lokal("kippen") ?? (neigenFragt ? "aus" : "an")) === "an",
 });
 
 export function aussehenSpeichern(): void {
@@ -38,6 +41,7 @@ export function aussehenSpeichern(): void {
   lokalSetzen("modus", aussehen.modus);
   lokalSetzen("ruhe", aussehen.ruhe ? "an" : "aus");
   lokalSetzen("vibration", aussehen.vibration ? "an" : "aus");
+  lokalSetzen("kippen", aussehen.kippen ? "an" : "aus");
 }
 
 // „Abendlicht“: Der Schein oben wandert zwischen 18 und 2 Uhr durch die Farbtöne.

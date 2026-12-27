@@ -35,6 +35,8 @@
       geladen, kommt es beim nächsten Öffnen der Lage von selbst.</p>
     <p><b>Echtes Wetter:</b> Open-Meteo sieht die auf rund 10 km gerundete Lage des Orts und speichert sie bis zu 90 Tage in Protokollen. Gefragt wird höchstens alle halbe Stunde, solange du den Ort auf der Startseite oder
       in seinen Einstellungen siehst. Es ist je Ort ausgeschaltet, bis du es einschaltest. Das Wetter selbst speichert die App nicht.</p>
+    <h3>Bilder kippen</h3>
+    <p>Dafür liest die App, wie du das Handy hältst, nur solange die Startseite offen ist. Gespeichert oder gesendet wird davon nichts. Unter Aussehen lässt es sich ausschalten.</p>
     <h3>Promille</h3>
     <p>Die Schätzung wird auf dem Handy gerechnet und nicht gespeichert. Auch ältere Abende rechnen mit dem Gewicht, das jetzt eingetragen ist.</p>
     <h3>Namen</h3>

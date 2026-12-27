@@ -1,5 +1,6 @@
 """Die App im Browser, so wie sie von GitHub Pages kommt: fertige Dateien, kein Server dahinter. Vom ersten Start
 über einen Abend im Flugmodus bis „Alles löschen“. Braucht die gebaute App (web/dist, `npm run build`)."""
+import hashlib
 import json
 import os
 import re
@@ -418,14 +419,11 @@ def test_umsehen_findet_sternbilder_auch_offline(adresse, handy):
     page = handy.new_page()
     page.emulate_media(reduced_motion="reduce")       # ohne Kamerafahrt, dann zeichnet die App nur bei Bedarf
     page.clock.install(time="2026-12-27T22:00:00")
-    geladen: list[str] = []
-    page.on("request", lambda r: geladen.append(r.url))
     startseite(page, adresse.url, ("Zur Laterne", "pub"))
     offline_bereit(page)
     handy.set_offline(True)
     page.reload()
     expect(knopf(page, "Umsehen")).to_be_visible()
-    assert not [u for u in geladen if "umsehen" in u], "Die Rundumansicht soll erst beim Öffnen geladen werden"
     page.locator(".ok.an").click(position={"x": 195, "y": 300})
     fenster = page.get_by_role("dialog", name="Umsehen")
     expect(fenster.get_by_text("0 von 30 gefunden")).to_be_visible(timeout=15000)
@@ -1150,6 +1148,83 @@ def test_lage_auf_der_karte_und_echtes_wetter(adresse, handy):
     knopf(page, "Lage entfernen").click()
     expect(page.get_by_label("Echtes Wetter")).to_have_count(0)
     assert not {"lage", "richtung", "wetter"} & {k for k, v in ort().items() if v is not None}
+
+
+def motiv_pub(page: Page, adresse) -> None:
+    losgehen(page, adresse.url)
+    zum_preis(page, HELLES, "4,20")
+    seite(page, adresse.url, f"mehr/ort/{abgelegt(page)['tabellen']['orte'][0]['id']}")
+    page.get_by_role("button", name=re.compile("^Motiv")).click()
+    knopf(page, "Pub").click()
+    knopf(page, "Fertig").click()
+    expect(page.get_by_role("button", name=re.compile("^Motiv.*Pub"))).to_be_visible()
+
+
+def bildpunkte(page: Page) -> str:
+    """Eine Prüfsumme über die 3D-Fläche, ohne das, was darüberliegt."""
+    return hashlib.sha256(page.evaluate("""() => new Promise(r => requestAnimationFrame(() => {
+        const c = document.querySelector('.drei canvas'), k = document.createElement('canvas'); k.width = 98; k.height = 211;
+        k.getContext('2d').drawImage(c, 0, 0, 98, 211); r(k.toDataURL()); }))""").encode()).hexdigest()
+
+
+def test_startseite_aus_dem_3d_modell(adresse, handy):
+    """Das Motiv wird einmal gerechnet, kippt mit dem Handy und braucht in Ruhe keine Rechenzeit."""
+    handy.add_init_script("""(() => { const alt = requestAnimationFrame; window.bilder = 0; window.requestAnimationFrame = f => alt(t => { window.bilder++; f(t); });
+        Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 }); })()""")
+    page = handy.new_page()
+    motiv_pub(page, adresse)
+    leer = "(() => { const k = document.createElement('canvas'); k.width = 98; k.height = 211; return k.toDataURL(); })()"
+    seite(page, adresse.url, "ort")
+    expect(page.locator(".ok.an svg")).to_have_count(0)                  # kein flaches Bild darunter
+    leeres = hashlib.sha256(page.evaluate(leer).encode()).hexdigest()
+
+    def ruht() -> str:
+        """Wartet, bis zwei Sekunden lang kein Bild mehr gerechnet wurde."""
+        for _ in range(40):
+            vorher = page.evaluate("window.bilder")
+            page.wait_for_timeout(500)
+            if page.evaluate("window.bilder") - vorher == 0 and (b := bildpunkte(page)) != leeres:
+                return b
+        raise AssertionError("Die Startseite rechnet ohne Pause")
+    gerade = ruht()
+
+    def neigen(*grad: float) -> None:
+        page.evaluate("""l => { for (const g of l) dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 45, gamma: g })); }""", list(grad))
+    # Eine ruhige Hand zittert um Zehntelgrade, das löst nichts aus
+    vorher = page.evaluate("window.bilder")
+    neigen(*[0, .1] * 10)
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.bilder") == vorher
+    neigen(0, 12)
+    assert ruht() != gerade
+
+    seite(page, adresse.url, "mehr/aussehen")
+    page.get_by_label("Bilder kippen").uncheck()
+    seite(page, adresse.url, "ort")
+    ruht()
+    ohne = bildpunkte(page)
+    neigen(0, 12)
+    page.wait_for_timeout(400)
+    assert bildpunkte(page) == ohne
+
+
+def test_flache_motive_laden_kein_3d(adresse, handy):
+    page = handy.new_page()
+    geladen: list[str] = []
+    page.on("request", lambda r: geladen.append(r.url))
+    startseite(page, adresse.url, ("Zur Laterne", "kneipe"))
+    expect(page.locator(".ok.an svg.sz")).to_have_count(1)
+    page.wait_for_timeout(500)
+    assert not [u for u in geladen if "umsehen" in u or "startbild" in u]
+
+
+def test_startseite_ohne_3d_zeigt_das_flache_bild(adresse, handy):
+    handy.add_init_script("""(() => { const alt = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (art, ...r) { return /webgl/.test(art) ? null : alt.call(this, art, ...r); }; })()""")
+    page = handy.new_page()
+    motiv_pub(page, adresse)
+    seite(page, adresse.url, "ort")
+    expect(page.locator(".ok.an svg.sz")).to_have_count(1)
 
 
 def test_neuer_ort_mit_standort(adresse, handy):
