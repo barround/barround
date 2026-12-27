@@ -11,6 +11,7 @@ Getränke und Ausgaben pro Abend: eine PWA aus reinen Dateien, die nach dem erst
 - **Alles auf Deutsch:** Oberfläche, Meldungen, Kommentare, Doku, Funktions-, Variablen- und Testnamen.
 - In der App **keine Erklärtexte**, außer kurzen Sicherheitshinweisen und Zustimmungsfragen. Erklärungen gehören nach Mehr → Info.
 - **Die App hält, was ihre Texte versprechen** – sonst wird die App angepasst, nicht der Text (`web/src/seiten/mehr/Texte.svelte`).
+- **Neue Fassungen der Pakete** kommen von Hand, zusammen mit einer Änderung und nach allen Tests. Playwright bleibt auf der Fassung, die zur Prüfumgebung passt.
 - Neues für Nutzer kommt als Zeile ganz oben in `web/public/aenderungen.json`.
 
 ## Stack und Befehle
