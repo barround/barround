@@ -24,3 +24,5 @@ export const farb=(f,ziel,a)=>{const b=f===JZ.v?a*.6:a;return cs(mi(hx(f),ziel.m
 export const GRUEN=[104,150,74],FRISCH=[166,200,92],HERBST=[[232,170,58],[214,112,44],[176,66,44],[150,140,62]];
 export const laubfarbe=n=>{const gr=mi(FRISCH,GRUEN,reihe(JZ.d??200,[[110,0],[165,1]]));return zufall(n+3)<JZ.herbst*1.15?mi(gr,HERBST[n%4],Math.min(1,JZ.herbst*1.1)):gr};
 export const WARM="#ffcf7d";
+/** Liegt von selbst Schnee, wenn kein echtes Wetter da ist? Im Winter im Norden, im ewigen Eis immer, unter Palmen nie. */
+export const liegtSchnee=(jz,lage,motiv="")=>!["strandbar","cocktail"].includes(motiv)&&(jz.n==="winter"&&!jz.suedlich||lage[0]<-66);

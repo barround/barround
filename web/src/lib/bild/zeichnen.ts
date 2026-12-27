@@ -3,7 +3,7 @@
 // kein echter Ort. Das Licht kommt aus der Sonnenhöhe, geschaut wird nach Süden (südlich des Äquators nach Norden).
 // 390 × 844, Horizont bei 500. Bewegung: stil/bild.css. Dicht geschrieben und ohne Typen, weil aus dem Entwurf übernommen.
 import { G, MITTE, jahreszeit, mond, mondAlter, reihe, rund, sonne } from "../kern/himmel";
-import { HERBST, JZ, KRAFT, WARM, cs, farb, farben, faerben, jzSetzen, kraftSetzen, laubfarbe, mi, mild, toenen, zufall } from "./farben";
+import { HERBST, JZ, KRAFT, WARM, cs, farb, farben, faerben, jzSetzen, kraftSetzen, laubfarbe, liegtSchnee, mi, mild, toenen, zufall } from "./farben";
 import { LICHT, LU, PROFIL, STRAHLER, advent, festAn, lichtAn, lichtArt, lichtSetzen, neonAn } from "./licht";
 import { szenenFarben } from "./szene";
 import { motivVon } from "./motive";
@@ -187,7 +187,7 @@ const amBild=(o,kam,mo="kueste")=>{const l=Math.min(1,1.6*(JZ.dicht??1)),q=KANTE
    Der Name geht nur in die Verteilung der Lichter ein, er steht nicht im Bild. */
 let nr=0;
 export const ortsBild=(o,t,steht)=>{const w=o.wetter||"",mo=motivVon(o.motiv),l=o.lage||MITTE;kraftSetzen(0);LAGE=l;RICHTUNG=o.richtung??null;const S=sonne(t,l),M=mond(t,l),a=S.hoch,p=mondAlter(t),hell=(1-Math.cos(2*Math.PI*p))/2,zu=["bedeckt","regen","schnee","gewitter","nebel"].includes(w),jz=jahreszeit(t,l),c=toenen(farben(a,w),mild(jz,l[0])),kam=kamera(S,M,p,l[0]),weg=(l[0]<0?35:-35)*GRADPX,um4=Math.sin((kam-180)*G),sb=(k,x)=>`<g transform="translate(${(-um4*k).toFixed(0)} 0)">${x}</g>`,nacht=reihe(a,[[-9,1],[-1,.45],[6,0]]),hellTag=reihe(a,[[-8,0],[12,1]]);
- lichtSetzen(t,o.name||mo,a);jzSetzen({...jz,v:cs(c.v),licht:mi(c.h.map(x=>x/255),[1,1,1],.35*hellTag).map(x=>x*(.2+.8*hellTag)),schnee:w==="schnee"||(o.liegt??((jz.n==="winter"&&!jz.suedlich||l[0]<-66)&&!w)),sn:cs(mi(mi(c.n,c.h,.3),[232,238,250],.22+.6*hellTag)),kappe:reihe(jz.d,[[0,.44],[80,.42],[150,.26],[210,.14],[265,.16],[310,.34],[365,.44]])});
+ lichtSetzen(t,o.name||mo,a);jzSetzen({...jz,v:cs(c.v),licht:mi(c.h.map(x=>x/255),[1,1,1],.35*hellTag).map(x=>x*(.2+.8*hellTag)),schnee:w==="schnee"||(o.liegt??(liegtSchnee(jz,l,mo)&&!w)),sn:cs(mi(mi(c.n,c.h,.3),[232,238,250],.22+.6*hellTag)),kappe:reihe(jz.d,[[0,.44],[80,.42],[150,.26],[210,.14],[265,.16],[310,.34],[365,.44]])});
  const F=szenenFarben(c,a,zu,hellTag,nacht);
  kraftSetzen(kraftBei(a)*(TRUEB[w]??1)*.85);faerben(F,c,JZ,KRAFT);const m=M_[mo](F),[sx,sy]=amBild(S,kam,mo),[mx,my]=amBild(M,kam,mo),sicht=zu?.32:1,um=reihe(a,[[-9,0],[-4,.75],[2,1],[12,.6],[30,.45]]);
  const st=[1,1.7,2.5].map((b,k)=>`<path d="${Array.from({length:[110,44,14][k]},(_,n)=>`M${(zufall(n+k*200+1)*1500-560).toFixed(0)} ${(zufall(n+k*200+50)**1.4*470).toFixed(0)}h0`).join("")}" stroke-width="${b}"/>`).join(""),so=zu?0:reihe(a,[[-14,1],[-6,0]])*(M.hoch>0?1-.55*hell:1);
