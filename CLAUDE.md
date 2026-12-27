@@ -32,7 +32,7 @@ Getränke und Ausgaben pro Abend: eine PWA aus reinen Dateien, die nach dem erst
 - **Sicherungsdatei Fassung 1 bleibt immer lesbar.** Neue Felder an Abend, Buchung, Ort oder Karte gehören auch in ihre Prüfung (`kern/sicherung.ts`), sonst fallen sie beim Einlesen weg.
 - Dateien (Karten, Sicherungen) sind fremde Eingabe und werden geprüft. Eine Datei löscht nie etwas.
 - Lagen nur gerundet auf eine Nachkommastelle. Promille bleibt auf dem Gerät, ist nie grün und nie zum Fahren; nie anzeigen, wann man wieder nüchtern ist.
-- Motive mit 3D-Modell rechnet die Startseite einmal als weiches Bild in fünf Lagen samt Tiefe und verschiebt sie beim Kippen nur (`lib/umsehen/startbild.ts`). In Ruhe wird nichts gezeichnet, ein Test prüft das. Ohne 3D steht das flache Bild da.
+- Motive mit 3D-Modell rechnet die Startseite einmal als weiches Bild in fünf Lagen samt Tiefe und verschiebt sie beim Kippen nur (`lib/umsehen/startbild.ts`). In Ruhe wird nichts gezeichnet, beim Wischen auch nicht: Dann liegt je Ort ein Standbild (`<canvas>`) in der Reihe. Beides prüft ein Test. Ohne 3D steht das flache Bild da.
 - Die Oberflächen im Startbild der fünf Motive mit 3D-Modell (`umsehen/stoffe-*.webp`) sind gerechnet, nicht fotografiert: `werkzeug/stoffe.js` ändern, dann `python werkzeug/stoffe.py`. „Umsehen“ nutzt sie nicht, dort zählt die Bildrate.
 - Lichter in den Bildern nie flackernd: jeder Wechsel dauert über eine Sekunde.
 - Fehlende Allergene heißen „Keine Angabe“, nie „keine“.

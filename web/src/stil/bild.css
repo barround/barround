@@ -40,7 +40,7 @@
 .voll .orte::-webkit-scrollbar { display: none; }
 .voll .ok { flex: 0 0 100%; height: 100%; position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; text-align: left;
   padding: 0 22px calc(var(--unten, 250px) + 8px); scroll-snap-align: center; scroll-snap-stop: always; contain: strict; contain-intrinsic-size: 390px 844px; }
-.voll .ok > svg.sz { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
+.voll .ok > :is(svg.sz, canvas) { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -2; }
 .voll .ok::before { content: ""; position: absolute; inset: auto 0 0; height: calc(var(--unten, 250px) + 195px); z-index: -1; transition: opacity .45s;
   background: linear-gradient(transparent, rgb(0 0 0 / .4) 84px, rgb(0 0 0 / .6) 194px, rgb(0 0 0 / .86)); }
 .voll .ok h2 { font: 680 clamp(28px, 9.2vw, 36px)/1.08 var(--gross); letter-spacing: -.025em; overflow-wrap: break-word; hyphens: auto; text-shadow: 0 1px 14px rgb(0 0 0 / .45); }

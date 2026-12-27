@@ -1221,6 +1221,29 @@ def test_startseite_aus_dem_3d_modell(adresse, handy):
     assert bildpunkte(page) == ohne
 
 
+def test_beim_wischen_ruht_das_3d_bild(adresse, handy):
+    """Während die Reihe sich bewegt, steht dort ein Standbild: Die 3D-Fläche ist weg, und nichts wird gerechnet, auch wenn das Handy kippt."""
+    handy.add_init_script("""(() => { const alt = requestAnimationFrame; window.bilder = 0; window.requestAnimationFrame = f => alt(t => { window.bilder++; f(t); });
+        Object.defineProperty(navigator, 'maxTouchPoints', { get: () => 5 }); })()""")
+    page = handy.new_page()
+    startseite(page, adresse.url, ("Zur Laterne", "pub"), ("Zum Anker", "kneipe"))
+    flaeche, reihe, standbild = page.locator(".drei canvas"), page.locator(".orte"), page.locator(".ok > canvas")
+    expect(flaeche).to_have_css("opacity", "1", timeout=20_000)
+    # Ohne Einrasten, sonst bliebe die Reihe nicht auf halbem Weg stehen
+    reihe.evaluate("e => { e.style.scrollSnapType = 'none'; e.scrollLeft = e.clientWidth * .4; }")
+    expect(flaeche).to_have_css("opacity", "0")
+    expect(standbild).to_have_css("opacity", "1")
+    assert standbild.evaluate("e => { const p = e.getContext('2d').getImageData(e.width / 2, e.height / 2, 1, 1).data; return p[0] + p[1] + p[2]; }") > 0
+    page.wait_for_timeout(300)
+    vorher = page.evaluate("window.bilder")
+    page.evaluate("() => { for (const g of [0, 12]) dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 0, beta: 45, gamma: g })); }")
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.bilder") == vorher
+    reihe.evaluate("e => { e.scrollLeft = 0; }")
+    expect(flaeche).to_have_css("opacity", "1")
+    expect(standbild).to_have_css("opacity", "0")
+
+
 def test_hoehe_auf_android(adresse, browser):
     """Chrome rechnet nach dem Neuladen einer installierten App eine Adressleiste zu viel in die Höhe. Hier liefert nur innerHeight den wahren Wert."""
     for geraet, android in (("Linux; Android 16; Pixel", True), ("iPhone; CPU iPhone OS 19_0 like Mac OS X", False)):

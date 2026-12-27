@@ -79,7 +79,8 @@ vec3 y=x.rgb*(1.-l.a)+l.rgb;
 if(ton>0.){float l=dot(y,vec3(.3,.59,.11));y=mix(y,y*y*(3.-2.*y),.24);y=mix(vec3(dot(y,vec3(.3,.59,.11))),y,1.05);y+=mix(vec3(-.008,.002,.022),vec3(.016,.004,-.016),smoothstep(.05,.6,l));vec2 v=u-.5;y*=1.-.42*pow(dot(v,v)*1.9,1.6);y=max(y,vec3(0.));}
 gl_FragColor=vec4((y+(zu(gl_FragCoord.xy)-.5)/255.)*da,da);}`;
 
-interface Rufe { ruhig: () => boolean; fertig: (id: string) => void; verloren: () => void }
+/** `feld`: das Feld eines Orts in der Reihe, dort liegt sein Standbild. */
+interface Rufe { ruhig: () => boolean; feld: (id: string) => Element | null | undefined; fertig: (id: string) => void; verloren: () => void }
 let zeichner: ReturnType<typeof bauen> | null = null;
 /** Hängt die Fläche in `halter`. Zeichner und Bild bleiben beim Wechseln der Seite erhalten: Das Einrichten dauert, das gibt es nur einmal je
  * Start der App. Wirft, wenn der Browser kein 3D kann. */
@@ -91,7 +92,7 @@ export function startbilderIn(halter: HTMLElement, rufe: Rufe) {
 
 function bauen() {
   const leinwand = document.createElement("canvas");
-  let { ruhig, fertig, verloren }: Rufe = { ruhig: () => true, fertig: () => {}, verloren: () => {} };
+  let { ruhig, feld, fertig, verloren }: Rufe = { ruhig: () => true, feld: () => null, fertig: () => {}, verloren: () => {} };
   const innen = innenleben(), M: any = innen.maler(leinwand, true);
   if (!M) throw new Error("kein WebGL");
   const g = M.g as WebGLRenderingContext, K = innen.K, himmelsflaeche = document.createElement("canvas");
@@ -193,7 +194,7 @@ function bauen() {
     function* schritte(): Generator<void, void> {
      for (;;) {
       if (n === 0) {
-        seit = performance.now();
+        seit = performance.now() - pause;
         w = werk ??= { szene: ziel(B, H, { tief: true }), halb: ziel(B >> 1, H >> 1, { tief: true }), summen: [0, 0, 0, 0, 1].map((x) => ziel(B >> x, H >> x, { art: kannHalb ? halb!.HALF_FLOAT_OES : g.UNSIGNED_BYTE })), ganz: ziel(B, H), l1: ziel(B >> 2, H >> 2), l2: ziel(B >> 2, H >> 2) };
         szene = innen.einrichten(p.m, M, [BR, HO, OB], fein);
         strahlen = fein && szene.sonne && szene.licht.o.hoch < 24 && !["regen", "gewitter", "schnee", "bedeckt", "nebel"].includes(p.m.wetter ?? "") ? 1 : 0;
@@ -253,7 +254,7 @@ function bauen() {
         yield;
         continue;
       }
-      if (n < (tempo ? Math.min(viele, Math.max(2, geduld / tempo)) : viele) && (n < 4 || performance.now() - seit < geduld)) { yield; continue; }
+      if (n < (tempo ? Math.min(viele, Math.max(2, geduld / tempo)) : viele) && (n < 4 || performance.now() - pause - seit < geduld)) { yield; continue; }
       K.ort = ort; K.sx = K.sy = 0; szene.licht.o = sonne;
       if (vorab) { abziehen([...vorab.lagen, vorab.licht], w); vorab.schl = schl; return; }
       const lagen = leer();
@@ -275,53 +276,110 @@ function bauen() {
 
   // ---------------------------------------------------------------- Zeigen
 
+  // Beim Wischen ruht alles: Jeder Ort hat ein Standbild in der Reihe, das der Browser selbst schiebt, und die 3D-Fläche ist so lange weg. Im
+  // Standbild steht das Bild so gekippt, wie es zuletzt war; dort fängt die Bewegung danach wieder an.
+  interface Stand { c: HTMLCanvasElement; von: Bild; schl: string; x: number; y: number }
+  const staende = new Map<string, Stand>(), STAENDE = 6;
   let lauf = 0, spaeter: ReturnType<typeof setTimeout> | undefined, an = false, kx = 0, ky = 0, zx = 0, zy = 0;
+  /** `vorn`: der Ort, den die 3D-Fläche gerade zeigt. `ruht`: seit wann gewischt wird, `pause`: wie lange das schon alles zusammen gedauert hat. */
+  let vorn: string | null = null, ruht = 0, pause = 0, gleich: ReturnType<typeof setTimeout> | undefined;
   const sanft = (t: number) => 1 - (1 - t) ** 3;
+  const herein = (p: Platz, t: number) => (ruhig() || p.davor || tempo > LANGSAM ? 0 : 1 - sanft(Math.min(1, Math.max(0, (t - p.jetzt!.seit) / 2600))));
+  function malen(b: Bild, x: number, y: number, da: number): void {
+    const s = Math.max(mass.b / 390, mass.h / 844), BR = mass.b / s + 2 * RAND, HO = mass.h / s + 2 * RAND, f = K.f / 29, [c0, c1, c2, c3] = b.lagen.map((z) => z.t);
+    fuellen(kippen, null, { c0, c1, c2, c3, h: b.himmel.t, nah: b.nah.t, grob: b.grob.t, licht: b.licht.t }, { o: [(Math.max(-1, Math.min(1, x)) * WEG_X * f) / BR, (y * WEG_Y * f) / HO], g: [b.nah.b, b.nah.h], r0: [RAND / BR, RAND / HO], r1: [1 - RAND / BR, 1 - RAND / HO], da, ton: b.ton, lu: b.luecke });
+  }
+  const leeren = () => { g.bindFramebuffer(g.FRAMEBUFFER, null); g.viewport(0, 0, leinwand.width, leinwand.height); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); };
   function zeigen(t: number): boolean {
-    g.bindFramebuffer(g.FRAMEBUFFER, null); g.viewport(0, 0, leinwand.width, leinwand.height); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT);
-    g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
-    const s = Math.max(mass.b / 390, mass.h / 844), BR = mass.b / s + 2 * RAND, HO = mass.h / s + 2 * RAND, still = ruhig();
+    leeren();
+    const p = vorn && plaetze.get(vorn), still = ruhig();
     let regt = false;
-    reihenfolge.forEach((id, k) => {
-      const p = id && plaetze.get(id), dx = k - rolle;
-      if (!p || !p.jetzt || Math.abs(dx) >= 1) return;
-      g.viewport(Math.round(dx * leinwand.width), 0, leinwand.width, leinwand.height);
-      for (const b of [p.davor, p.jetzt]) {
-        if (!b) continue;
-        const alt = (t - b.seit) / 1000, da = still || b === p.davor ? 1 : Math.min(1, Math.max(0, alt / 0.7)), herein = still || p.davor || tempo > LANGSAM ? 0 : 1 - sanft(Math.min(1, Math.max(0, alt / 2.6)));
-        if (da < 1 || herein > 0) regt = true;
-        const mx = Math.max(-1, Math.min(1, (still ? 0 : tempo > LANGSAM ? kx : kx - dx * 0.9) - herein * 0.9)), f = K.f / 29;
-        const [c0, c1, c2, c3] = b.lagen.map((z) => z.t);
-        fuellen(kippen, null, { c0, c1, c2, c3, h: b.himmel.t, nah: b.nah.t, grob: b.grob.t, licht: b.licht.t }, { o: [(mx * WEG_X * f) / BR, ((still ? 0 : ky) * WEG_Y * f) / HO], g: [b.nah.b, b.nah.h], r0: [RAND / BR, RAND / HO], r1: [1 - RAND / BR, 1 - RAND / HO], da, ton: b.ton, lu: b.luecke });
-      }
+    if (p && p.jetzt) {
+      const rein = herein(p, t), x = still ? 0 : kx - rein * 0.9, y = still ? 0 : ky, da = still ? 1 : Math.min(1, Math.max(0, (t - p.jetzt.seit) / 700));
+      regt = da < 1 || rein > 0;
+      if (p.davor) malen(p.davor, x, y, 1);
+      malen(p.jetzt, x, y, da);
       if (p.davor && t - p.jetzt.seit > 750) { bildWeg(p.davor); p.davor = null; }
-    });
+    }
     g.disable(g.BLEND);
     return regt;
   }
+  const passt = (s: Stand | undefined, b: Bild) => s?.von === b && s.schl === b.schl;
+  /** Legt das Bild eines Orts als Standbild in sein Feld in der Reihe. */
+  function festhalten(id: string, x: number, y: number): boolean {
+    const b = plaetze.get(id)?.jetzt, ort = feld(id);
+    if (!b || !ort) return false;
+    const c = staende.get(id)?.c ?? document.createElement("canvas");
+    if (c.parentNode !== ort) ort.prepend(c);
+    leeren(); malen(b, x, y, 1); g.disable(g.BLEND);
+    if (c.width !== leinwand.width || c.height !== leinwand.height) { c.width = leinwand.width; c.height = leinwand.height; }
+    c.getContext("2d", { alpha: false })!.drawImage(leinwand, 0, 0);
+    staende.delete(id); staende.set(id, { c, von: b, schl: b.schl, x, y });
+    for (const [k, s] of staende) if (staende.size > STAENDE && !reihenfolge.slice(Math.max(0, stelle - 1), stelle + 2).includes(k)) { s.c.remove(); staende.delete(k); }
+    return true;
+  }
+  /** Zeigt für `id` die 3D-Fläche und für alle anderen ihr Standbild, bei `null` überall das Standbild. */
+  function umschalten(id: string | null, weich = false): void {
+    vorn = id;
+    leinwand.style.opacity = id ? "1" : "0";
+    for (const [k, s] of staende) { s.c.style.transition = weich && k === id ? "opacity .5s" : "none"; s.c.style.opacity = k === id ? "0" : "1"; }
+  }
+  const nachbarn = () => [stelle - 1, stelle + 1].map((k) => reihenfolge[k]).filter((id): id is string => !!id && !!plaetze.get(id)?.jetzt && !passt(staende.get(id), plaetze.get(id)!.jetzt!));
+  /** Ein Finger liegt auf der Reihe, oder sie bewegt sich: alles festhalten, bis sie wieder steht. */
+  function halten(ms: number): void {
+    if (!an || g.isContextLost() || leinwand.closest(".umauf")) return;
+    clearTimeout(gleich); gleich = setTimeout(loslassen, ms);
+    if (ruht || !mass.b) return;
+    ruht = performance.now(); cancelAnimationFrame(lauf); lauf = 0;
+    const p = vorn ? plaetze.get(vorn) : null;
+    if (vorn && p?.jetzt) {
+      if (ruhig()) kx = ky = 0; else kx = Math.max(-1, Math.min(1, kx - herein(p, ruht) * 0.9));
+      bildWeg(p.davor); p.davor = null; p.jetzt.seit = -1e9;
+      festhalten(vorn, kx, ky);
+    }
+    for (const id of nachbarn()) festhalten(id, 0, 0);
+    umschalten(null);
+  }
+  function loslassen(): void {
+    // Hält der Finger das Bild auf halbem Weg fest, kommt noch eine Bewegung
+    if (!ruht || Math.abs(rolle - Math.round(rolle)) > 0.03) return;
+    pause += performance.now() - ruht; ruht = 0;
+    weiter();
+  }
+  /** Der Ort, der jetzt in der Mitte steht, bekommt die 3D-Fläche, sobald sein Bild fertig ist. Bis dahin bleibt ein älteres Standbild stehen. */
+  function ankommen(): void {
+    const id = reihenfolge[stelle] ?? null, b = id ? plaetze.get(id)!.jetzt : null;
+    if (vorn && vorn === id) return;
+    const s = id ? staende.get(id) : undefined;
+    if (!id || !b || (s && s.von !== b && !b.schl)) { if (vorn) umschalten(null); return; }
+    if (s) { kx = s.x; ky = s.y; b.seit = -1e9; }
+    umschalten(id, !!s && s.von !== b);
+  }
   function schritt(t: number): void {
     lauf = 0;
-    if (!an || document.hidden || g.isContextLost()) return;
+    if (!an || ruht || document.hidden || g.isContextLost()) return;
     // Unter „Umsehen“ sieht man das Bild nicht; dort gehört die Grafik der Rundumansicht
-    if (leinwand.closest(".umauf")) { clearTimeout(spaeter); spaeter = setTimeout(weiter, 300); return; }
+    const unter = !!leinwand.closest(".umauf");
+    if (unter && vorn) { clearTimeout(spaeter); spaeter = setTimeout(weiter, 300); return; }
     messen();
     if (!mass.b) return;
-    // Auf langsamen Geräten geht das Wischen vor
-    const wischt = tempo > LANGSAM && Math.abs(rolle - Math.round(rolle)) > 0.02;
-    const p = arbeit || wischt ? null : naechste();
+    const p = arbeit || unter ? null : naechste();
     if (wartet(p)) holen(); else if (p) arbeit = rechner(p);
-    if (arbeit && !wischt) {
+    if (arbeit && !unter) {
       if (!arbeit()) arbeit = null;
       // Nichts im Voraus bestellen: Sonst wartet ein Tippen, bis alles abgearbeitet ist
       if (tempo > LANGSAM) uhr();
     }
+    ankommen();
+    // Standbilder der Nachbarn liegen bereit, bevor jemand wischt; je Schritt eines
+    const neu = arbeit ? undefined : nachbarn()[0], gelegt = !!neu && festhalten(neu, 0, 0);
     kx += (zx - kx) * 0.16; ky += (zy - ky) * 0.16;
-    const regt = zeigen(t) || Math.abs(zx - kx) + Math.abs(zy - ky) > 0.004;
+    const regt = zeigen(t) || gelegt || (!!vorn && Math.abs(zx - kx) + Math.abs(zy - ky) > 0.004);
     const offen = naechste();
     if (!arbeit && !offen) werkWeg();
-    if (regt || (!wischt && (arbeit || (offen && !wartet(offen))))) weiter();
+    if (regt || unter || arbeit || (offen && !wartet(offen))) weiter();
   }
-  const weiter = () => { if (!lauf && an) lauf = requestAnimationFrame(schritt); };
+  const weiter = () => { if (!lauf && an && !ruht) lauf = requestAnimationFrame(schritt); };
   const groesse = new ResizeObserver(weiter);
   groesse.observe(leinwand);
   document.addEventListener("visibilitychange", weiter);
@@ -339,13 +397,21 @@ function bauen() {
       weiter();
     },
     /** Wo die Reihe steht, in Orten: 0,5 ist halb zwischen dem ersten und dem zweiten. */
-    rollen(x: number): void { rolle = x; weiter(); },
+    rollen(x: number): void {
+      const neu = Number.isNaN(rolle), regt = Math.abs(x - rolle) > 0.001;
+      rolle = x;
+      if (!neu && regt) halten(120);
+    },
+    /** Ein Finger liegt auf der Reihe oder geht weg. Das Standbild muss vor der ersten Bewegung da sein, sonst springt es beim Anfahren. */
+    finger(liegt: boolean): void { halten(liegt ? 3000 : 120); },
     /** Neigung von -1 bis 1. Winziges Zittern der Hand löst kein neues Bild aus. */
     neigen(x: number, y: number): void { if (Math.abs(x - zx) + Math.abs(y - zy) > 0.012) { zx = x; zy = y; weiter(); } },
-    zeigenIn(halter: HTMLElement, rufe: Rufe): void { ({ ruhig, fertig, verloren } = rufe); halter.append(leinwand); an = true; weiter(); },
+    zeigenIn(halter: HTMLElement, rufe: Rufe): void { ({ ruhig, feld, fertig, verloren } = rufe); halter.append(leinwand); an = true; rolle = NaN; umschalten(null); weiter(); },
     /** Die Seite geht zu: anhalten und nur das Bild behalten, das zuletzt zu sehen war. */
     zu(): void {
-      an = false; cancelAnimationFrame(lauf); lauf = 0;
+      an = false; cancelAnimationFrame(lauf); lauf = 0; clearTimeout(gleich); ruht = 0;
+      for (const s of staende.values()) s.c.remove();
+      staende.clear(); umschalten(null);
       abbrechen();
       nurNoch(new Set([reihenfolge[stelle] ?? null]));
       werkWeg();

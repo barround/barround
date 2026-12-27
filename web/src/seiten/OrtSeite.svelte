@@ -62,7 +62,7 @@
       kommt3d = true;
       import("../lib/umsehen/startbild").then(({ startbilderIn }) => {
         if (!flaeche?.isConnected) return;
-        const b = startbilderIn(flaeche, { ruhig: still, fertig: (id) => { if (!untrack(() => steht[id])) steht[id] = true; }, verloren: () => { ohne3d = true; } });
+        const b = startbilderIn(flaeche, { ruhig: still, feld: (id) => reihe.children[orte.findIndex((o) => o.id === id)], fertig: (id) => { if (!untrack(() => steht[id])) steht[id] = true; }, verloren: () => { ohne3d = true; } });
         b.rollen(reihe.scrollLeft / (reihe.clientWidth || 1));
         bilder = b;
       }).catch((e) => { console.warn("3D-Bild", e); ohne3d = true; });
@@ -109,7 +109,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions (die Maus kippt nur das Bild) -->
 <div class="voll" class:kommt style="--unten: {hoehe}px" onpointermove={maus}>
   <div class="drei" bind:this={flaeche} aria-hidden="true"></div>
-  <div class="orte" bind:this={reihe} onscroll={blaettern}>
+  <div class="orte" bind:this={reihe} onscroll={blaettern} ontouchstart={() => bilder?.finger(true)} ontouchend={() => bilder?.finger(false)} ontouchcancel={() => bilder?.finger(false)}>
     {#each orte as o, k (o.id)}
       {@const w = wetterVon(o, app.jetzt)}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (dafür gibt es den Knopf „Umsehen“) -->
