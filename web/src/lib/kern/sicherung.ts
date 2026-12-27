@@ -143,7 +143,7 @@ export function inhaltPruefen(roh: unknown): Inhalt {
     const o: Ort = { id, name: text(z.name, wo, "Name", 80, true), entfernt: z.entfernt === true, geaendert: zeitpunkt(z.geaendert, wo, "Die Änderung") };
     if (o.entfernt) return o;
     const motiv = text(z.motiv, wo, "Motiv", 40), l = lage(z.lage), r = z.richtung;
-    return { ...o, ...(motiv ? { motiv } : {}), ...(l ? { lage: l } : {}), ...(typeof r === "number" && r >= 0 && r <= 360 ? { richtung: r } : {}) };
+    return { ...o, ...(motiv ? { motiv } : {}), ...(l ? { lage: l, ...(z.wetter === true ? { wetter: true } : {}) } : {}), ...(typeof r === "number" && r >= 0 && r <= 360 ? { richtung: r } : {}) };
   });
   const karten = zeilen(roh.karten, "Karten", "Karte", 20_000, (z, id, wo): Kartenfassung => {
     const f: Kartenfassung = { id, ort_id: ortId(z.ort_id, wo), gueltig_ab: tag(z.gueltig_ab, wo, "Das Datum"), gespeichert: zeitpunkt(z.gespeichert, wo, "Die Speicherung"),

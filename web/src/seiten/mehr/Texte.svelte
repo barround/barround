@@ -6,6 +6,7 @@
   import { NAME, QUELLTEXT } from "../../lib/name";
   // Die MIT-Lizenz verlangt ihren ganzen Text; er kommt aus dem Paket und passt damit immer zur ausgelieferten Fassung
   import svelteLizenz from "../../../node_modules/svelte/LICENSE.md?raw";
+  import leafletLizenz from "../../../node_modules/leaflet/LICENSE?raw";
   let { welcher }: { welcher: string } = $props();
 </script>
 
@@ -15,6 +16,8 @@
     <a class="fz" href={QUELLTEXT} target="_blank" rel="noopener"><span>Quelltext<small>{QUELLTEXT.replace("https://", "")}</small></span><Symbol bild="rechts" /></a></div>
   <div class="karte"><div class="fz"><span>Svelte<small>MIT-Lizenz, Oberfläche</small></span></div></div>
   <p class="lizenz" lang="en">{svelteLizenz.replace(/\[(.+?)\]\((.+?)\)/g, "$1 ($2)").trim()}</p>
+  <div class="karte"><div class="fz"><span>Leaflet<small>BSD-2-Clause, Kartenbild bei der Lage</small></span></div></div>
+  <p class="lizenz" lang="en">{leafletLizenz.trim()}</p>
 {:else}
   <Titel text="Deine Daten" zurueck={["mehr", "info"]} />
   <article>
@@ -26,8 +29,12 @@
     <h3>Was ins Netz geht</h3>
     <p>Die App lädt sich von ihrer Adresse und sieht dort nach, ob es eine neue Fassung gibt. Dabei sieht der Anbieter dieser Adresse deine IP-Adresse, wie bei jeder
       Internetseite. Liegt die App auf GitHub Pages, ist das GitHub in den USA; dort wird die IP-Adresse gespeichert. Deine Daten sendet die App nicht. Es gibt keine Werbung und keine Auswertung.</p>
-    <p>Andere Anbieter fragt die App nur, wenn du eine Karte über einen Link lädst, und nur dieses eine Mal. Dropbox, GitHub oder Google sieht dabei deine IP-Adresse, den Link und dass der Abruf
-      von dieser App kommt. Die App merkt sich den Link nicht und sieht nie von selbst nach.</p>
+    <p>Andere Anbieter fragt die App nur in drei Fällen, und jeder beginnt damit, dass du ihn antippst. Alle drei sehen deine IP-Adresse und dass der Abruf von dieser App kommt.</p>
+    <p><b>Getränkekarte über einen Link:</b> Dropbox, GitHub oder Google sieht den Link, einmal beim Laden. Die App merkt sich den Link nicht und sieht nie von selbst nach.</p>
+    <p><b>Kartenbild bei der Lage:</b> OpenStreetMap sieht den Ausschnitt, den du ansiehst. Tippst du dort auf „Hier bin ich gerade“, ist das die Umgebung, in der du bist. Hast du das Kartenbild einmal
+      geladen, kommt es beim nächsten Öffnen der Lage von selbst.</p>
+    <p><b>Echtes Wetter:</b> Open-Meteo sieht die auf rund 10 km gerundete Lage des Orts und speichert sie bis zu 90 Tage in Protokollen. Gefragt wird höchstens alle halbe Stunde, solange du den Ort auf der Startseite oder
+      in seinen Einstellungen siehst. Es ist je Ort ausgeschaltet, bis du es einschaltest. Das Wetter selbst speichert die App nicht.</p>
     <h3>Promille</h3>
     <p>Die Schätzung wird auf dem Handy gerechnet und nicht gespeichert. Auch ältere Abende rechnen mit dem Gewicht, das jetzt eingetragen ist.</p>
     <h3>Namen</h3>
@@ -42,7 +49,7 @@
       Cloud-Dienst oder Messenger damit macht, liegt nicht bei der App. Das Passwort merkt sich dieses Handy lesbar und schreibt es nie in die Datei. Nimm keins, das du
       auch anderswo benutzt.</p>
     <h3>Lage und Sternbilder</h3>
-    <p>Zu einem Ort kannst du eine Lage angeben, schon beim Anlegen oder später, damit Sonne, Mond und Sterne stimmen. Gespeichert wird sie nur auf rund 10 km genau, und nur auf diesem Handy. Sie
+    <p>Zu einem Ort kannst du eine Lage angeben, schon beim Anlegen oder später, damit Sonne, Mond und Sterne stimmen. Gespeichert wird sie nur auf rund 10 km genau, auch wenn du auf der Karte ein einzelnes Haus aussuchst. Sie
       verschwindet mit „Lage entfernen“ und wenn du den Ort entfernst. Bei „Hier bin ich gerade“ sucht der Browser die Lage; dabei kann er den Ortungsdienst seines
       Herstellers fragen. Die App fragt nur, wenn du das antippst. Von gefundenen Sternbildern merkt sie sich die Namen, nicht wann und wo.</p>
     <h3>Löschen</h3>

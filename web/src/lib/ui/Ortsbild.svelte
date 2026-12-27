@@ -3,8 +3,9 @@
 <script lang="ts">
   import { ortsBild } from "../bild/zeichnen";
   import type { Lage } from "../kern/himmel";
-  let { motiv, name = "", lage, richtung = null, zeit, steht = false }:
-    { motiv?: string; name?: string; lage?: Lage; richtung?: number | null; zeit: number; steht?: boolean } = $props();
+  import type { Wetter } from "../kern/wetter";
+  let { motiv, name = "", lage, richtung = null, wetter, zeit, steht = false }:
+    { motiv?: string; name?: string; lage?: Lage; richtung?: number | null; wetter?: Wetter | null; zeit: number; steht?: boolean } = $props();
 </script>
 
-{@html ortsBild({ motiv, name, lage, richtung }, zeit, steht)}
+{@html ortsBild({ motiv, name, lage, richtung, wetter: wetter?.art, liegt: wetter?.liegt }, zeit, steht)}

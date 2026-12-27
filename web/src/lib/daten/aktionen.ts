@@ -264,8 +264,8 @@ export function ortAnlegen(name: string, motiv?: string): Ort {
 
 export const ortUmbenennen = (o: Ort, name: string): void => { aendern({ tabelle: "orte", zeile: { ...o, name, geaendert: jetztIso() } }); };
 
-/** Motiv, Lage oder Blickrichtung ändern; `undefined` nimmt die Angabe weg. */
-export function ortBildAendern(o: Ort, neu: Partial<Pick<Ort, "motiv" | "lage" | "richtung">>): void {
+/** Motiv, Lage, Blickrichtung oder Wetter ändern; `undefined` nimmt die Angabe weg. */
+export function ortBildAendern(o: Ort, neu: Partial<Pick<Ort, "motiv" | "lage" | "richtung" | "wetter">>): void {
   aendern({ tabelle: "orte", zeile: { ...o, ...neu, geaendert: jetztIso() } });
 }
 

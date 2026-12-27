@@ -21,7 +21,7 @@ let TAG0=[2026,0,1];const augenblick=()=>new Date(TAG0[0],TAG0[1],TAG0[2]+(Z.tag
 /* Fester Blick nach Sueden, suedlich des Aequators nach Norden; ueber den Tag nur leicht versetzt */
 const kamera=(S,M,p,b=50)=>{const n=blickRicht(b);return rund(n+7*Math.sin((S.ri-n)*G))};
 const szeneFarben=(o)=>{const w="",t=augenblick(),l=o[5]?.l||MITTE,S=sonne(t,l),M=mond(t,l),a=S.hoch,p=mondAlter(t),hell=(1-Math.cos(2*Math.PI*p))/2,zu=["bedeckt","regen","schnee","gewitter","nebel"].includes(w),jz=jahreszeit(t,l),c=toenen(farben(a,w),mild(jz,l[0])),kam=kamera(S,M,p,l[0]),nacht=reihe(a,[[-9,1],[-1,.45],[6,0]]),hellTag=reihe(a,[[-8,0],[12,1]]);
- lichtSetzen(t,o[2],a,versatz(t));jzSetzen({...jz,v:cs(c.v),licht:mi(c.h.map(x=>x/255),[1,1,1],.35*hellTag).map(x=>x*(.2+.8*hellTag)),schnee:w==="schnee"||heimWetter()==="schnee"||(jz.n==="winter"&&!jz.suedlich||l[0]<-66)&&!heimWetter(),sn:cs(mi(mi(c.n,c.h,.3),[232,238,250],.22+.6*hellTag)),kappe:reihe(jz.d,[[0,.44],[80,.42],[150,.26],[210,.14],[265,.16],[310,.34],[365,.44]])});
+ lichtSetzen(t,o[2],a,versatz(t));jzSetzen({...jz,v:cs(c.v),licht:mi(c.h.map(x=>x/255),[1,1,1],.35*hellTag).map(x=>x*(.2+.8*hellTag)),schnee:w==="schnee"||heimWetter()==="schnee"||((ORTE[ort].reise?null:HL)??((jz.n==="winter"&&!jz.suedlich||l[0]<-66)&&!heimWetter())),sn:cs(mi(mi(c.n,c.h,.3),[232,238,250],.22+.6*hellTag)),kappe:reihe(jz.d,[[0,.44],[80,.42],[150,.26],[210,.14],[265,.16],[310,.34],[365,.44]])});
  const F=szenenFarben(c,a,zu,hellTag,nacht);
  return {S,M,p,a,c,hell,nacht,hellTag,kam,F}};
 /* ---------- Zeichner: kleine 3D-Szene ohne Bibliothek. Einheit Meter, x = Osten, y = oben, z = Sueden. ---------- */
@@ -628,7 +628,7 @@ const dunkelUhr=()=>{const alt=uhrz;let best=null,tief=99;const ab=ZONE?alt:12;f
 let nachtMerk=["",null];const naechsteNacht=()=>{const s=Z.tag+"|"+LAGE;if(nachtMerk[0]===s)return nachtMerk[1];const alt=Z.tag;let q=null;for(let d=1;d<220&&!q;d++){Z.tag=alt+d;const u=dunkelUhr();if(u!==null)q=[d,u]}Z.tag=alt;nachtMerk=[s,q];return q};
 /* ---------- Bedienung ---------- */
 const W=document.createElement("div");W.className="um3";W.tabIndex=-1;W.setAttribute("role","dialog");W.setAttribute("aria-label","Umsehen");let vonKnopf=null;W.innerHTML=UMINNEN;
-const $=s=>W.querySelector(s),sky=$("#himmel"),hy=W;let gl3=$("#szene"),ruhig=false,HW="",HW3="k";
+const $=s=>W.querySelector(s),sky=$("#himmel"),hy=W;let gl3=$("#szene"),ruhig=false,HW="",HW3="k",HL=null;
 let Z={tag:0},uhrz=20,ort="pub",heim="pub",eigen={lage:MITTE,richt:null},blick=180,neuBauen=true,letzte=0,bauZeit=0,jetztUhr=null,jetztTag=0,M3=null;
 /* Das Wetter der Karte gilt auch hier: Schnee liegt und faellt, Regen und Nebel ebenso */
 const WET3={wolken:"h",wind:"h",bedeckt:"w",nebel:"n",regen:"r",schnee:"w",gewitter:"r"},heimWetter=()=>ORTE[ort].reise?"":HW;
@@ -658,7 +658,7 @@ let lauf=0,messAb=0,bilder=0;const schritt=n=>{lauf=0;const dt=Math.min(.1,(n-le
   if(!document.hidden&&(!ruhig&&(K.offen||K.u>0)||ruhig&&(neuBauen&&K.offen||regt||ruf)))lauf=requestAnimationFrame(schritt)};
 const weiter=()=>{if(!lauf)lauf=requestAnimationFrame(schritt)},neu=()=>{neuBauen=true;texte();weiter()};
 const decken=an=>{for(const x of HANDY.children)if(x!==W)x.inert=an;HANDY.classList.toggle("umauf",an)};
-const auf=o=>{if(K.offen)return true;if(!M3){try{M3=maler(gl3)}catch(e){console.warn("3D",e)}if(!M3)return false}ruhig=o.ruhig;fundeLesen();HW=o.wetter||"";HW3=WET3[HW]||"k";for(const k in wetterWahl)delete wetterWahl[k];heim=o.motiv;ORTE[heim].name=o.name;eigen={lage:o.lage,richt:o.richtung};const d=new Date(o.zeit);TAG0=[d.getFullYear(),d.getMonth(),d.getDate()];zeitVon(0,d.getHours()+d.getMinutes()/60);jetztUhr=null;HANDY.append(W);K.offen=true;void W.offsetWidth;W.classList.add("auf");decken(true);passend();heimSetzen();K.wunschF=380;bauen();if(K.u===0)blick=U.kam;K.wunschNk=32;texte();vonKnopf=document.activeElement?.matches?.(".umk");W.focus({preventScroll:true});weiter();try{history.pushState({rundum:1},"")}catch{}return true};
+const auf=o=>{if(K.offen)return true;if(!M3){try{M3=maler(gl3)}catch(e){console.warn("3D",e)}if(!M3)return false}ruhig=o.ruhig;fundeLesen();HW=o.wetter||"";HL=o.liegt??null;HW3=WET3[HW]||"k";for(const k in wetterWahl)delete wetterWahl[k];heim=o.motiv;ORTE[heim].name=o.name;eigen={lage:o.lage,richt:o.richtung};const d=new Date(o.zeit);TAG0=[d.getFullYear(),d.getMonth(),d.getDate()];zeitVon(0,d.getHours()+d.getMinutes()/60);jetztUhr=null;HANDY.append(W);K.offen=true;void W.offsetWidth;W.classList.add("auf");decken(true);passend();heimSetzen();K.wunschF=380;bauen();if(K.u===0)blick=U.kam;K.wunschNk=32;texte();vonKnopf=document.activeElement?.matches?.(".umk");W.focus({preventScroll:true});weiter();try{history.pushState({rundum:1},"")}catch{}return true};
 /* Die Uhr der App laeuft nach Mitternacht bis 32 weiter, hier zaehlt der Kalendertag */
 const zeitVon=(tag,uhr)=>{Z.tag=tag+Math.floor(uhr/24);uhrz=uhr%24};
 const schliessen=(zur,sofort)=>{if(!K.offen)return;if(ORTE[ort].reise)heimkehren();blatt(false);K.offen=false;wahl=ruf=null;legende();W.classList.remove("auf");decken(false);if(jetztUhr!==null){zurueckstellen();neuBauen=true}texte();if(ruhig||sofort){K.u=0;sky.style.opacity=gl3.style.opacity=0}if(vonKnopf)HANDY.querySelector(".umk")?.focus({preventScroll:true});weiter();if(!zur)try{if(history.state?.rundum)history.back()}catch{}};

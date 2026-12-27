@@ -97,15 +97,16 @@ const zahl = (s: string) => Number(s.replace(",", "."));
 export function lageRunden(b: number, l: number): Lage | null {
   return Math.abs(b) <= 90 && Math.abs(l) <= 180 ? [Math.round(b * 10) / 10 || 0, Math.round(l * 10) / 10 || 0] : null;
 }
-/** Lage aus Koordinaten oder dem Link einer Karte (Google Maps, OpenStreetMap). Kurzlinks tragen keine Lage in sich. */
-export function lageLesen(text: string): Lage | null {
+/** Die genaue Stelle aus Koordinaten oder dem Link einer Karte (Google Maps, OpenStreetMap). Kurzlinks tragen keine in sich. */
+export function stelleLesen(text: string): [number, number] | null {
   const t = text.trim();
   const link = t.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)
     || t.match(/[?&](?:q|ll|query)=(-?\d+\.\d+)(?:,|%2C)\+?(-?\d+\.\d+)/i) || t.match(/mlat=(-?\d+\.\d+)&mlon=(-?\d+\.\d+)/)
     || t.match(/#map=[\d.]+\/(-?\d+\.\d+)\/(-?\d+\.\d+)/);
   const m = link || t.match(/^(-?\d{1,2}(?:[.,]\d+)?)\s*(?:[;\s]|,\s)\s*(-?\d{1,3}(?:[.,]\d+)?)$/) || t.match(/^(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)$/);
-  return m && lageRunden(zahl(m[1]), zahl(m[2]));
+  return m && lageRunden(zahl(m[1]), zahl(m[2])) ? [zahl(m[1]), zahl(m[2])] : null;
 }
+export const lageLesen = (text: string): Lage | null => { const s = stelleLesen(text); return s && lageRunden(...s); };
 /** Street View und gedrehte Karten nennen im Link auch die Blickrichtung, z. B. 210.5h. */
 export function richtungLesen(text: string): number | null {
   const h = /@[^/]*,(\d+(?:\.\d+)?)h[,/]/.exec(text);

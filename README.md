@@ -11,7 +11,8 @@ dauert ein paar Minuten.
 
 ## Was die App kann
 
-- **Startseite:** Jeder Ort hat ein gezeichnetes Bild aus achtzehn Motiven. Sonne, Mond, Jahreszeit und Lichter folgen Datum und Uhrzeit, mit Lage auch dem Ort.
+- **Startseite:** Jeder Ort hat ein gezeichnetes Bild aus achtzehn Motiven. Sonne, Mond, Jahreszeit und Lichter folgen Datum und Uhrzeit, mit Lage auch dem Ort. Lage und Blickrichtung legt man auf einer Karte fest,
+  auf Wunsch zeigt das Bild das echte Wetter.
 - **Umsehen:** Fünf Motive gibt es in 3D, dazu neun Wahrzeichen aus aller Welt auf „Weltreise“. Wer einen Stern antippt, findet sein Sternbild.
 - **Heute:** Die ganze Zeile bucht noch eins. Was man an diesem Ort oft trinkt, steht unter „Wie immer“. „Zurück“ nimmt das Letzte zurück.
 - **Karte:** Suche, Kategorien, Größen und Mischungen. An einem neuen Ort liegt eine Standardkarte mit 46 Getränken ohne Preise; den Preis fragt die App beim ersten Mal.
@@ -32,8 +33,8 @@ dauert ein paar Minuten.
 ## Datenschutz in Kürze
 
 Die App besteht nur aus fertigen Dateien. Gespeichert wird erst nach „Los geht's“, und zwar unverschlüsselt im Speicher des Browsers. Nach dem Laden sieht
-sie nur bei ihrer eigenen Adresse nach, ob es eine neue Fassung gibt; Daten sendet sie nicht. Wer die App hostet, sieht dabei IP-Adressen, bei GitHub Pages ist das GitHub. Eine Ausnahme: Lädt man eine Karte über einen Link,
-fragt das Handy einmal bei Dropbox, GitHub oder Google nach. Andere Adressen lassen die Inhaltsregeln der Seite (CSP) nicht zu, Tests prüfen das bei jeder Änderung. Was man löscht, ist sofort vom Handy weg; in früher
+sie nur bei ihrer eigenen Adresse nach, ob es eine neue Fassung gibt; Daten sendet sie nicht. Wer die App hostet, sieht dabei IP-Adressen, bei GitHub Pages ist das GitHub. Drei Ausnahmen, alle erst nach dem Antippen: eine Getränkekarte
+über einen Link (Dropbox, GitHub oder Google), das Kartenbild bei der Lage (OpenStreetMap) und das echte Wetter (Open-Meteo, nur mit der gerundeten Lage). Andere Adressen lassen die Inhaltsregeln der Seite (CSP) nicht zu, Tests prüfen das bei jeder Änderung. Was man löscht, ist sofort vom Handy weg; in früher
 gespeicherten Sicherungsdateien steht es weiter. Ausführlich in der App unter
 **Mehr → Info → So verarbeitet die App deine Daten**.
 

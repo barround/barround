@@ -1,14 +1,15 @@
 // Bau der App: Das Ergebnis sind reine Dateien, die unter jedem Pfad laufen (alle Verweise sind relativ). Dazu drei kleine Zusatzstücke: Der Name der App kommt aus src/lib/name.ts in Seitentitel und
 // Manifest, und der Service Worker bekommt die Liste aller gebauten Dateien, damit die App vollständig auf dem Gerät
 // landet und danach ohne Netz startet. Dazu die Inhaltsregeln (CSP): Der Browser lässt nur eigene Dateien zu, und abrufen
-// kann die App außer bei sich selbst nur bei den Anbietern für Karten über einen Link (kern/kartenlink.ts).
+// kann die App außer bei sich selbst nur bei den Anbietern für Getränkekarten über einen Link (kern/kartenlink.ts), Kartenbilder und Wetter (kern/netz.ts).
 import { execFileSync } from "node:child_process";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { KARTENQUELLEN } from "./src/lib/kern/kartenlink";
+import { KACHELN, WETTERDIENST } from "./src/lib/kern/netz";
 import { KENNUNG, NAME } from "./src/lib/name.ts";
 
 function dateienIn(ordner: string): string[] {
@@ -53,7 +54,7 @@ function name(): Plugin {
 
 // GitHub Pages schickt keine eigenen Kopfzeilen, darum stehen die Regeln in der Seite selbst. Beim Entwickeln fehlen sie,
 // der Entwicklungsserver braucht eingebettete Skripte.
-const REGELN = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:", `connect-src 'self' ${KARTENQUELLEN.join(" ")}`,
+const REGELN = ["default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob: ${KACHELN}`, `connect-src 'self' ${[...KARTENQUELLEN, WETTERDIENST].join(" ")}`,
   "worker-src 'self'", "manifest-src 'self'", "object-src 'none'", "base-uri 'none'", "form-action 'self'"].join("; ");
 
 function inhaltsregeln(): Plugin {
@@ -65,6 +66,7 @@ function inhaltsregeln(): Plugin {
 }
 
 function dienstarbeiter(): Plugin {
+  let dateien: string[] = [];
   return {
     name: "dienstarbeiter",
     apply: "build",
@@ -72,12 +74,17 @@ function dienstarbeiter(): Plugin {
       const gebaut = Object.keys(bundle).filter((f) => !f.endsWith(".map")); // relativ zu sw.js
       const oeffentlich = dateienIn("public").map((f) => relative("public", f).replaceAll("\\", "/"))
         .filter((f) => !f.endsWith(".md"));
-      const dateien = [...new Set(["./", MANIFEST, ...gebaut, ...oeffentlich])].filter((f) => f !== "index.html");
+      dateien = [...new Set(["./", MANIFEST, ...gebaut, ...oeffentlich])].filter((f) => f !== "index.html");
       const code = readFileSync("src/dienstarbeiter.js", "utf8")
         .replaceAll("__KENNUNG__", JSON.stringify(KENNUNG))
         .replace("__DATEIEN__", JSON.stringify(dateien))
         .replace("__FASSUNG__", JSON.stringify(FASSUNG));
       this.emitFile({ type: "asset", fileName: "sw.js", source: code });
+    },
+    // Fehlt auch nur eine Datei der Liste, legt der Browser gar nichts ab und die App startet ohne Netz nicht
+    closeBundle() {
+      const fehlt = dateien.filter((f) => !existsSync(join("dist", f)));
+      if (fehlt.length) throw new Error("Im Bau fehlen Dateien für den Service Worker: " + fehlt.join(", "));
     },
   };
 }

@@ -23,7 +23,8 @@ Getränke und Ausgaben pro Abend: eine PWA aus reinen Dateien, die nach dem erst
 ## Was gilt
 
 - **Name nur in `web/src/lib/name.ts`.** Die Kennung `bar-tracker` (Gerätespeicher, Sicherung) und `roundbook-…` (Kartendateien) wechseln nie, sonst sind Daten und Dateien nicht mehr lesbar.
-- **Alle Pfade sind relativ**, die App läuft unter jeder Adresse. Die Inhaltsregeln (CSP) lassen keine fremde Adresse zu.
+- **Alle Pfade sind relativ**, die App läuft unter jeder Adresse. Die Inhaltsregeln (CSP) lassen nur die fremden Adressen aus `kern/kartenlink.ts` und `kern/netz.ts` zu; jede wird erst nach dem Antippen gefragt und steht in „Deine Daten“.
+  Kartenbilder von OpenStreetMap nie vorausladen oder ablegen, Tests rufen dort nie an.
 - Auf dem Gerät liegt erst etwas nach „Los geht's“. Eigenes verschwindet nur, wenn man es selbst löscht; Gelöschtes ist ganz weg.
 - Updates nie still: „Neue Fassung“ erst nach Tippen.
 - Geld in ganzen Cent. Ort, Preis, Liter und Alkohol stehen an der Buchung; eine Kartenänderung verändert keinen alten Abend. Ein Mischpreis wird nie geraten.

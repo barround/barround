@@ -11,6 +11,7 @@ export interface Ort {
   id: string; name: string; entfernt: boolean; geaendert: string;
   motiv?: string;                              // das Bild auf der Startseite (lib/bild/motive.ts), ohne: Eckkneipe
   lage?: Lage;                                 // freiwillig, auf rund 10 km gerundet; ohne: Mitte Deutschlands
+  wetter?: boolean;                            // echtes Wetter im Bild; nur mit Lage und nur, wenn eingeschaltet
   richtung?: number | null;                    // Blickrichtung in Grad; ohne: nach Süden, südlich des Äquators nach Norden
 }
 

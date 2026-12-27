@@ -6,10 +6,12 @@
   import { abendOeffnen, nochOffen } from "../lib/daten/aktionen";
   import { app, buchungenVon, daten, melden, ortName } from "../lib/daten/app.svelte";
   import { still } from "../lib/daten/geraet.svelte";
+  import { wetterHolen, wetterVon } from "../lib/daten/wetter.svelte";
   import { MITTE } from "../lib/kern/himmel";
   import { motivVon } from "../lib/bild/motive";
   import type { Abend, Ort } from "../lib/kern/typen";
   import { abendSumme, anzahl, getraenkeText, orteDesAbends } from "../lib/kern/zahlen";
+  import { wetterText } from "../lib/kern/wetter";
   import { euro, ms, tagText, tagVon, uhrzeit } from "../lib/kern/zeit";
   import Leiste from "../lib/ui/Leiste.svelte";
   import Ortsbild from "../lib/ui/Ortsbild.svelte";
@@ -32,6 +34,9 @@
   const knopf = $derived(!ort ? "Ort anlegen" : !daten.laufend ? "Hier starten" : daten.laufend.ort_id === ort.id ? "Weiter buchen" : "Hierher wechseln");
   // Alle zehn Minuten ein neues Bild: Die Sonne wandert, Lichter gehen an und aus
   const zeit = $derived(Math.floor(app.jetzt / 6e5) * 6e5);
+
+  // Nur für den Ort, den man gerade sieht. app.jetzt läuft jede Minute weiter, darum kommt es von selbst wieder dran
+  $effect(() => { if (app.jetzt && ort?.wetter && ort.lage) void wetterHolen(ort.lage); });
 
   let reihe: HTMLElement, hoehe = $state(250), kommt = $state(true);
   onMount(() => {
@@ -60,7 +65,7 @@
       const { umsehenIn } = await import("../lib/umsehen/umsehen");
       if (!reihe.isConnected) return;
       fenster = umsehenIn(reihe.closest<HTMLElement>(".app")!);
-      if (!fenster.auf({ motiv: motivVon(o.motiv), name: o.name, lage: o.lage ?? MITTE, richtung: o.richtung ?? null, zeit: Date.now(), ruhig: still() }))
+      if (!fenster.auf({ motiv: motivVon(o.motiv), name: o.name, lage: o.lage ?? MITTE, richtung: o.richtung ?? null, wetter: wetterVon(o, app.jetzt)?.art, liegt: wetterVon(o, app.jetzt)?.liegt, zeit: Date.now(), ruhig: still() }))
         melden("Dieser Browser kann keine 3D-Bilder zeigen");
     } catch (e) { console.warn("Umsehen", e); melden("Das ging gerade nicht"); }
     finally { laedt = false; }
@@ -70,10 +75,11 @@
 <div class="voll" class:kommt style="--unten: {hoehe}px">
   <div class="orte" bind:this={reihe} onscroll={blaettern}>
     {#each orte as o, k (o.id)}
+      {@const w = wetterVon(o, app.jetzt)}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (dafür gibt es den Knopf „Umsehen“) -->
       <section class="ok" class:an={k === stelle} class:um={kannUmsehen(o.motiv)} aria-label={o.name} onclick={umsehen}>
-        <Ortsbild motiv={o.motiv} name={o.name} lage={o.lage} richtung={o.richtung} {zeit} />
-        <h2>{o.name}</h2><p>{da(o.id)}</p>
+        <Ortsbild motiv={o.motiv} name={o.name} lage={o.lage} richtung={o.richtung} wetter={w} {zeit} />
+        <h2>{o.name}</h2><p>{da(o.id)}{w ? " · " + wetterText(w) : ""}</p>
       </section>
     {/each}
     <section class="ok" class:an={stelle === n - 1} aria-label="Neuer Ort">
@@ -90,7 +96,7 @@
       <div class="karte"><Zeile text="Dein Abend läuft" unter="{ortName(daten.laufend.ort_id)} · {euro(abendSumme(daten.laufend, buchungenVon(daten.laufend.id)))}"
         tun={() => gehe("heute")} /></div>
     {:else if offen}
-      <div class="karte"><Zeile text="Abend wieder öffnen" unter="{orteText(offen)} · {getraenkeText(anzahl(buchungenVon(offen.id)))} · bis {uhrzeit(offen.ende!)}"
+      <div class="karte"><Zeile text="Abend wieder öffnen" unter="{orteText(offen)} · {getraenkeText(anzahl(buchungenVon(offen.id)))} · beendet um {uhrzeit(offen.ende!)}"
         tun={() => { abendOeffnen(offen); gehe("heute"); }} /></div>
     {/if}
   </div>

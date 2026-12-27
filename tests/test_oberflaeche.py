@@ -231,8 +231,9 @@ def test_lizenzen_stehen_in_der_app(adresse, handy):
     seite(page, adresse.url, "mehr/info")
     knopf(page, "Lizenzen").click()
     expect(page.get_by_text("AGPL-3.0, ohne Gewähr")).to_be_visible()
-    text = page.locator(".lizenz").inner_text()
+    text = page.locator(".lizenz").first.inner_text()
     assert text.startswith("Copyright (c)") and "Svelte Contributors" in text
+    expect(page.locator(".lizenz").last).to_contain_text("Volodymyr Agafonkin")            # Leaflet
     assert "Permission is hereby granted" in text and "THE SOFTWARE IS PROVIDED" in text
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     eigene = (REPO / "LICENSE").read_text(encoding="utf-8")
@@ -386,19 +387,21 @@ def test_motiv_lage_und_blickrichtung(adresse, handy):
 
     def lage(text: str) -> None:
         page.get_by_role("button", name=re.compile("^Lage")).click()
+        knopf(page, "Koordinaten").click()
         page.get_by_label("Koordinaten oder Kartenlink").fill(text)
         knopf(page, "Übernehmen").click()
     lage("https://maps.app.goo.gl/AbCdEf")
     expect(page.get_by_role("alert").filter(has_text="Der kurze Link enthält keine Lage")).to_be_visible()
     page.keyboard.press("Escape")
     lage("https://www.google.com/maps/@-33.92487,18.42406,3a,75y,210.5h,90t/data=x")
-    expect(page.get_by_text("rund um 33,9° Süd, 18,4° Ost")).to_be_visible()
-    expect(page.get_by_role("button", name=re.compile("^Blickrichtung.*Südwesten"))).to_be_visible()
+    expect(page.get_by_text("rund um 33,9° Süd, 18,4° Ost, Blick nach Südwesten")).to_be_visible()
     # Genauer als rund 10 km steht es nirgends
     assert ort()["lage"] == [-33.9, 18.4] and "33.92" not in json.dumps(abgelegt(page))
     page.get_by_role("button", name=re.compile("^Lage")).click()
     knopf(page, "Hier bin ich gerade").click()
     expect(page.get_by_text("rund um 52,5° Nord, 13,4° Ost")).to_be_visible()
+    knopf(page, "Übernehmen").click()
+    expect(page.get_by_role("button", name=re.compile("^Lage.*52,5° Nord"))).to_be_visible()
     assert ort()["lage"] == [52.5, 13.4] and "52.51" not in json.dumps(abgelegt(page))
 
     # War man dort, bleibt nach dem Entfernen nur der Name, nicht die Lage
@@ -1083,6 +1086,70 @@ def test_ohne_ort_ist_jedes_mal_eine_andere_bar(adresse, handy):
     knopf(page, "Schnaps").click()
     expect(knopf(page, "Wodka mischen")).to_contain_text("ab 8,50 €")
     expect(knopf(page, "Whisky mischen")).not_to_contain_text("€")
+
+
+def test_lage_auf_der_karte_und_echtes_wetter(adresse, handy):
+    """Fremde Dienste erst nach dem Tippen; gespeichert und ans Wetter geschickt wird nur die gerundete Lage."""
+    handy.grant_permissions(["geolocation"])
+    handy.set_geolocation({"latitude": 52.51627, "longitude": 13.3777})
+    page = handy.new_page()
+    geholt, himmel = [], {"weather_code": 3, "cloud_cover": 100, "wind_speed_10m": 10, "snow_depth": 0.2, "temperature_2m": -3.4}
+
+    def liefern(route):
+        geholt.append(route.request.url)
+        if "open-meteo" in route.request.url:
+            route.fulfill(headers={"Access-Control-Allow-Origin": "*"}, content_type="application/json", body=json.dumps({"current": himmel}))
+        else:
+            route.fulfill(content_type="image/svg+xml", body='<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>')
+    handy.route(re.compile("^https:"), liefern)
+    losgehen(page, adresse.url)
+    zum_preis(page, HELLES, "4,20")
+    ort = lambda: abgelegt(page)["tabellen"]["orte"][0]
+    seite(page, adresse.url, f"mehr/ort/{ort()['id']}")
+    expect(page.get_by_label("Echtes Wetter")).to_have_count(0)          # ohne Lage gibt es keins
+    page.get_by_role("button", name=re.compile("^Lage")).click()
+    expect(knopf(page, "Übernehmen")).to_be_disabled()
+    assert geholt == []
+    knopf(page, "Karte laden").click()
+    expect(page.locator(".leaflet-tile-loaded").first).to_be_visible()
+    assert all(u.startswith("https://tile.openstreetmap.org/") for u in geholt)
+    expect(page.get_by_role("link", name="OpenStreetMap-Mitwirkende")).to_be_visible()
+    knopf(page, "Hier bin ich gerade").click()
+    expect(page.get_by_text("rund um 52,5° Nord, 13,4° Ost")).to_be_visible()
+
+    # Der Punkt am Rand ist, wo man steht: im Osten heißt Blick nach Westen
+    griff = page.get_by_role("slider", name="Blickrichtung")
+    g, ring = griff.bounding_box(), page.locator(".ring").bounding_box()
+    x, y = ring["x"] + ring["width"] / 2, ring["y"] + ring["height"] / 2
+    page.mouse.move(g["x"] + g["width"] / 2, g["y"] + g["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(x + 60, y - 60, steps=4)
+    page.mouse.move(x + 80, y, steps=4)
+    page.mouse.up()
+    expect(page.get_by_text("Blick nach Westen")).to_be_visible()
+    griff.press("ArrowRight")
+    expect(griff).to_have_attribute("aria-valuenow", "275")
+    expect(page.get_by_text("rund um 52,5° Nord, 13,4° Ost")).to_be_visible()     # die Karte blieb dabei stehen
+    knopf(page, "Übernehmen").click()
+    expect(page.get_by_text("rund um 52,5° Nord, 13,4° Ost, Blick nach Westen")).to_be_visible()
+    assert ort()["lage"] == [52.5, 13.4] and ort()["richtung"] == 275 and "52.51" not in json.dumps(abgelegt(page))
+
+    assert not any("open-meteo" in u for u in geholt)
+    page.get_by_label("Echtes Wetter").check()
+    expect(page.get_by_text("−3°, bedeckt")).to_be_visible()
+    wetter = [u for u in geholt if "open-meteo" in u]
+    assert len(wetter) == 1 and "latitude=52.5&longitude=13.4&" in wetter[0]
+    seite(page, adresse.url, "ort")
+    expect(page.get_by_text("jetzt · −3°, bedeckt")).to_be_visible()
+    assert page.locator(".ok.an svg .sn").count() > 0                    # es liegt Schnee, auch wenn gerade keiner fällt
+    assert "grad" not in json.dumps(abgelegt(page)) and len([u for u in geholt if "open-meteo" in u]) == 1
+
+    # „Lage entfernen“ schaltet auch das Wetter ab
+    seite(page, adresse.url, f"mehr/ort/{ort()['id']}")
+    page.get_by_role("button", name=re.compile("^Lage")).click()
+    knopf(page, "Lage entfernen").click()
+    expect(page.get_by_label("Echtes Wetter")).to_have_count(0)
+    assert not {"lage", "richtung", "wetter"} & {k for k, v in ort().items() if v is not None}
 
 
 def test_neuer_ort_mit_standort(adresse, handy):

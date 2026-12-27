@@ -40,7 +40,7 @@ Home-Bildschirm legen und dort einlesen, denn dort hat sie einen eigenen Speiche
 
 - **„Der Standort ist hier nicht erlaubt“:** in den Einstellungen des Handys und des Browsers für diese Seite freigeben, dann noch einmal antippen.
 - **„… nur auf einer Adresse mit https“:** gilt nur beim Ausprobieren im WLAN.
-- Koordinaten oder ein langer Kartenlink gehen immer (Mehr → Orte und Karten → Ort → Lage).
+- Koordinaten oder ein langer Kartenlink gehen immer (Mehr → Orte und Karten → Ort → Lage und Blickrichtung → „Koordinaten“).
 
 ## … nach einem Satz gefragt wird
 

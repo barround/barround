@@ -1,7 +1,7 @@
 <script lang="ts">
   import { aussehen, aussehenSpeichern, FARBEN, fuehlen, kannVibrieren, type Modus } from "../../lib/daten/geraet.svelte";
   import Titel from "../../lib/ui/Titel.svelte";
-  const MODI: [Modus, string][] = [["auto", "Wie Handy"], ["hell", "Hell"], ["dunkel", "Dunkel"]];
+  const MODI: [Modus, string][] = [["auto", "System"], ["hell", "Hell"], ["dunkel", "Dunkel"]];
 </script>
 
 <Titel text="Aussehen" zurueck={["mehr"]} />
