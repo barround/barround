@@ -103,7 +103,7 @@
 <style>
   .warn { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; z-index: 3; position: relative;
     padding: max(10px, env(safe-area-inset-top)) 20px 10px; background: var(--rot); color: #fff; font-weight: 600; }
-  .ruf { pointer-events: none; position: absolute; z-index: 6; left: 16px; right: 16px; bottom: calc(158px + env(safe-area-inset-bottom)); min-height: 52px;
+  .ruf { pointer-events: none; position: absolute; z-index: 7; left: 16px; right: 16px; bottom: calc(158px + env(safe-area-inset-bottom)); min-height: 52px;
     border-radius: 26px; padding: 12px 20px; background: var(--ink); color: var(--bg); font-weight: 600; text-align: center; animation: hoch .2s; }
   @keyframes hoch { from { transform: translateY(40px); opacity: 0; } }
 </style>

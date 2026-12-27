@@ -1,5 +1,5 @@
 // Die Motive der Startseite: achtzehn erfundene Orte in sechs Gruppen. Gezeichnet werden sie in
-// zeichnen.ts; fünf gibt es auch zum Umsehen in 3D (lib/umsehen).
+// zeichnen.ts; fünf gibt es auch als 3D-Modell (lib/umsehen).
 
 export const GRUPPEN = [
   { name: "Bars", motive: { kneipe: "Eckkneipe", pub: "Pub", cocktail: "Cocktailbar" } },
@@ -13,5 +13,5 @@ export const MOTIVNAME: Record<string, string> = Object.assign({}, ...GRUPPEN.ma
 
 /** Ein Ort ohne Motiv oder mit einem, das es nicht mehr gibt, zeigt die Eckkneipe. */
 export const motivVon = (m?: string): string => (m && Object.hasOwn(MOTIVNAME, m) ? m : "kneipe");
-const RUNDUM = ["pub", "kueste", "strandbar", "festival", "bergsee"];
-export const kannUmsehen = (m?: string): boolean => RUNDUM.includes(motivVon(m));
+const MODELLE = ["pub", "kueste", "strandbar", "festival", "bergsee"];
+export const hatModell = (m?: string): boolean => MODELLE.includes(motivVon(m));

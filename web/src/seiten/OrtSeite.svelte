@@ -1,15 +1,14 @@
 <!-- Die Startseite: Wo bist du heute? Ein Ort füllt den Bildschirm, Wischen blättert. Ein Abend beginnt nur mit dem Knopf;
-     ein Tipp aufs Bild öffnet „Umsehen“, wenn es das Motiv in 3D gibt. -->
+     ein Tipp aufs Bild öffnet „Umsehen“. -->
 <script lang="ts">
   import { onMount, untrack } from "svelte";
-  import { kannUmsehen } from "../lib/bild/motive";
   import { niederschlag } from "../lib/bild/zeichnen";
   import { abendOeffnen, nochOffen } from "../lib/daten/aktionen";
   import { app, buchungenVon, daten, melden, ortName } from "../lib/daten/app.svelte";
   import { aussehen, still } from "../lib/daten/geraet.svelte";
   import { wetterHolen, wetterVon } from "../lib/daten/wetter.svelte";
   import { MITTE } from "../lib/kern/himmel";
-  import { motivVon } from "../lib/bild/motive";
+  import { hatModell, motivVon } from "../lib/bild/motive";
   import type { Abend, Ort } from "../lib/kern/typen";
   import { abendSumme, anzahl, getraenkeText, orteDesAbends } from "../lib/kern/zahlen";
   import { wetterText } from "../lib/kern/wetter";
@@ -50,7 +49,7 @@
   // Motive, die es in 3D gibt, zeigt eine gemeinsame Fläche hinter der Reihe. Geht das nicht, zeichnet der Ort sein flaches Bild wie bisher
   let flaeche: HTMLElement, bilder = $state.raw<ReturnType<typeof import("../lib/umsehen/startbild")["startbilderIn"]> | null>(null);
   let ohne3d = $state(false), steht = $state<Record<string, boolean>>({}), kommt3d = false;
-  const in3d = (o: Ort) => !ohne3d && kannUmsehen(o.motiv);
+  const in3d = (o: Ort) => !ohne3d && hatModell(o.motiv);
   const motive = $derived(orte.map((o) => {
     if (!in3d(o)) return null;
     const w = wetterVon(o, app.jetzt);
@@ -89,18 +88,19 @@
   }
   function waehlen(id: string) { if (!daten.laufend) app.ortWahl = id; gehe("heute"); }
 
-  // Die Rundumansicht ist groß und wird erst beim ersten Öffnen geladen
+  // Das Fenster ist groß und wird erst beim ersten Öffnen geladen
   let fenster: Awaited<ReturnType<typeof import("../lib/umsehen/umsehen")["umsehenIn"]>> | null = null, laedt = false;
   async function umsehen() {
-    if (!ort || !kannUmsehen(ort.motiv) || laedt) return;
+    if (!ort || laedt) return;
     laedt = true;
-    const o = ort;
+    const o = ort, b = bilder, w = wetterVon(o, app.jetzt), m = { motiv: motivVon(o.motiv), name: o.name, lage: o.lage ?? MITTE, richtung: o.richtung ?? null, wetter: w?.art, liegt: w?.liegt, zeit: Date.now() };
+    const foto = in3d(o) && b ? (zeit: number, da: (bild: HTMLCanvasElement | null) => void) => b.foto({ id: o.id, ...m, zeit }, da) : undefined;
     try {
-      const { umsehenIn } = await import("../lib/umsehen/umsehen");
+      // Das Foto liegt meist schon bereit; länger als eine Sekunde wartet niemand darauf
+      const [{ umsehenIn }] = await Promise.all([import("../lib/umsehen/umsehen"), foto && Promise.race([new Promise((da) => foto(m.zeit, da)), new Promise((da) => setTimeout(da, 1000))])]);
       if (!reihe.isConnected) return;
       fenster = umsehenIn(reihe.closest<HTMLElement>(".app")!);
-      if (!fenster.auf({ motiv: motivVon(o.motiv), name: o.name, lage: o.lage ?? MITTE, richtung: o.richtung ?? null, wetter: wetterVon(o, app.jetzt)?.art, liegt: wetterVon(o, app.jetzt)?.liegt, zeit: Date.now(), ruhig: still() }))
-        melden("Dieser Browser kann keine 3D-Bilder zeigen");
+      fenster.auf({ ...m, ruhig: still(), foto, ohne3d: () => melden("Dieser Browser kann keine 3D-Bilder zeigen") });
     } catch (e) { console.warn("Umsehen", e); melden("Das ging gerade nicht"); }
     finally { laedt = false; }
   }
@@ -113,7 +113,7 @@
     {#each orte as o, k (o.id)}
       {@const w = wetterVon(o, app.jetzt)}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (dafür gibt es den Knopf „Umsehen“) -->
-      <section class="ok" class:an={k === stelle} class:um={kannUmsehen(o.motiv)} aria-label={o.name} onclick={umsehen}>
+      <section class="ok" class:an={k === stelle} aria-label={o.name} onclick={umsehen}>
         {#if in3d(o)}{@html niederschlag(steht[o.id] ? w?.art : undefined)}{:else}<Ortsbild motiv={o.motiv} name={o.name} lage={o.lage} richtung={o.richtung} wetter={w} {zeit} />{/if}
         <h2>{o.name}</h2><p>{da(o.id)}{w ? " · " + wetterText(w) : ""}</p>
       </section>
@@ -124,7 +124,7 @@
   </div>
   <div class="oben">
     <h1>Wo bist du heute?</h1>
-    {#if ort && kannUmsehen(ort.motiv)}
+    {#if ort}
       <button class="umk" onclick={umsehen} aria-label="Umsehen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5l5 8 4.5-6 4 7 4-10" />
         <g><circle cx="3.5" cy="7.5" r="2" /><circle cx="8.5" cy="15.5" r="1.7" /><circle cx="13" cy="9.5" r="2.2" /><circle cx="17" cy="16.5" r="1.7" /><circle cx="21" cy="6.5" r="2" /></g></svg></button>
     {/if}
@@ -153,7 +153,7 @@
 
 <style>
   .drei, .drei :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .um { cursor: pointer; }
+  .ok:not(:last-child) { cursor: pointer; }
   .oben { position: absolute; inset: 0 0 auto; z-index: 1; padding: max(20px, env(safe-area-inset-top)) 22px 0; pointer-events: none; transition: opacity .45s; }
   .oben > :global(*) { pointer-events: auto; }
   .oben::before { content: ""; position: absolute; inset: 0 0 auto; height: 170px; z-index: -1; pointer-events: none;

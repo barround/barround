@@ -3,8 +3,11 @@
 // (die Ferne wird weich), Sonne mit Ausdehnung (weiche Schatten), glatte Kanten. Dazu merkt sich der Zeichner, wie weit alles weg ist,
 // und legt das Bild in Lagen ab: Boden mit fernen Bergen, hinter dem Haus, das Haus, davor, und Licht in der Luft.
 // Beim Kippen verschiebt sich das Bild danach: Nahes stärker, das Haus bleibt stehen, der Himmel läuft dagegen.
+// Für „Umsehen“ macht er außerdem ein breites Foto ohne Himmel (hinauf.ts).
 import type { Lage } from "../kern/himmel";
+import { FOTO } from "./hinauf";
 import { stoffeHolen } from "./stoffe";
+import { RUNDUM } from "./umrisse";
 import { innenleben } from "./umsehen";
 
 export interface Motiv { id: string; motiv: string; name: string; lage: Lage; richtung: number | null; zeit: number; wetter?: string; liegt?: boolean }
@@ -28,6 +31,8 @@ const schluessel = (m: Motiv) => [m.motiv, m.lage, m.richtung, m.zeit, m.wetter,
 /** 1/2, 1/4, 3/4, 1/8 …: füllt den Bereich von 0 bis 1 gleichmäßig, egal wann man aufhört. */
 const umgekehrt = (k: number) => { let r = 0, f = 0.5; for (; k; k >>= 1, f /= 2) if (k & 1) r += f; return r; };
 
+/** Die Farbstimmung der feinen Motive: etwas Kontrast, kühle Schatten, warme Lichter. */
+const STIMMUNG = "float l=dot(y,vec3(.3,.59,.11));y=mix(y,y*y*(3.-2.*y),.24);y=mix(vec3(dot(y,vec3(.3,.59,.11))),y,1.05);y+=mix(vec3(-.008,.002,.022),vec3(.016,.004,-.016),smoothstep(.05,.6,l));";
 const FLAECHE = "attribute vec2 p;varying vec2 u;void main(){u=p*.5+.5;gl_Position=vec4(p,0.,1.);}";
 const SUMME = "precision highp float;varying vec2 u;uniform sampler2D a;uniform float k;void main(){gl_FragColor=texture2D(a,u)*k;}";
 const UNSCHARF = `precision highp float;varying vec2 u;uniform sampler2D a;uniform vec2 r;uniform float ab;
@@ -38,6 +43,11 @@ const ENTWICKELN = `precision highp float;varying vec2 u;uniform sampler2D a,l,w
 void main(){vec4 c=texture2D(a,u)*k;vec3 x=texture2D(l,u).rgb*.55;
 if(st>0.){float s=0.;vec2 d=(so-u)/40.;float z=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);for(int i=0;i<40;i++){vec2 p=u+d*(float(i)+z);float n=length((p-so)*vec2(.46,1.));s+=(1.-texture2D(w,p).a)*exp(-n*n*70.)*(1.-float(i)/46.);}x+=vec3(rg,bb.x)*s*.045*st*exp(-length((u-so)*vec2(.46,1.))*2.6);}
 gl_FragColor=vec4(min(c.rgb+x*max(voll,c.a),vec3(1.)),c.a);}`;
+// Das Foto für „Umsehen“, auf dem Kopf und mit reinen Farben, wie die Zeichenfläche es haben will. Zur Seite wird das Motiv zum Umriss wie seine Nachbarn
+// (`rgb` und wie stark), oben läuft Licht weich aus
+const ABZUG = `precision highp float;varying vec2 u;uniform sampler2D a,l;uniform float k,ton;uniform vec2 rg,bd;
+void main(){vec2 p=vec2(u.x,1.-u.y);vec4 c=texture2D(a,p)*k;c.rgb+=texture2D(l,p).rgb*.55*c.a;vec3 y=c.a>0.?min(c.rgb/c.a,vec3(1.)):vec3(0.);if(ton>0.){${STIMMUNG}y=max(y,vec3(0.));}
+float x=min(u.x,1.-u.x);y=mix(y,vec3(rg,bd.x),bd.y*(1.-smoothstep(.05,.25,x)));gl_FragColor=vec4(y,c.a*smoothstep(0.,bd.y>0.?.045:.22,x)*smoothstep(0.,.24,u.y));}`;
 // Alle Lagen übereinander, so wie sie ohne Kippen zu sehen sind
 const STAPEL = `precision highp float;varying vec2 u;uniform sampler2D a,b,c,d,e;uniform float k;
 void main(){vec4 x=texture2D(d,u)*k;x+=(1.-x.a)*texture2D(c,u)*k;x+=(1.-x.a)*texture2D(b,u)*k;x+=(1.-x.a)*texture2D(a,u)*k;vec4 l=texture2D(e,u)*k;gl_FragColor=l+(1.-l.a)*x;}`;
@@ -76,7 +86,7 @@ if(x.a<.996){for(int i=0;i<7;i++){float a=texture2D(h,q).a;q=p-o*(a*a*${NAH.toFi
 // Licht liegt weich über allem; es geht mit seiner Lampe mit
 q=p;for(int i=0;i<3;i++){float a=schein(q);q=p-o*(a>0.?min(a*a*${NAH.toFixed(1)},1.6)-1.:0.);}vec4 l=texture2D(licht,q);
 vec3 y=x.rgb*(1.-l.a)+l.rgb;
-if(ton>0.){float l=dot(y,vec3(.3,.59,.11));y=mix(y,y*y*(3.-2.*y),.24);y=mix(vec3(dot(y,vec3(.3,.59,.11))),y,1.05);y+=mix(vec3(-.008,.002,.022),vec3(.016,.004,-.016),smoothstep(.05,.6,l));vec2 v=u-.5;y*=1.-.42*pow(dot(v,v)*1.9,1.6);y=max(y,vec3(0.));}
+if(ton>0.){${STIMMUNG}vec2 v=u-.5;y*=1.-.42*pow(dot(v,v)*1.9,1.6);y=max(y,vec3(0.));}
 gl_FragColor=vec4((y+(zu(gl_FragCoord.xy)-.5)/255.)*da,da);}`;
 
 /** `feld`: das Feld eines Orts in der Reihe, dort liegt sein Standbild. */
@@ -108,10 +118,10 @@ function bauen() {
     for (let k = 0; k < g.getProgramParameter(pr, g.ACTIVE_UNIFORMS); k++) { const n = g.getActiveUniform(pr, k)!.name; un[n] = g.getUniformLocation(pr, n)!; }
     return { pr, un };
   };
-  const summe = teil(SUMME), unscharf = teil(UNSCHARF), entwickeln = teil(ENTWICKELN), kippen = teil(KIPPEN), saum = teil(SAUM), grob = teil(GROB), stapel = teil(STAPEL), tiefe = innen.tiefenprogramm(M, TIEFE);
+  const summe = teil(SUMME), unscharf = teil(UNSCHARF), entwickeln = teil(ENTWICKELN), kippen = teil(KIPPEN), saum = teil(SAUM), grob = teil(GROB), stapel = teil(STAPEL), abzug = teil(ABZUG), tiefe = innen.tiefenprogramm(M, TIEFE);
   // Die feinen Oberflächen kommen erst, wenn ein Motiv sie braucht; fehlen sie, bleibt es beim einfachen Zeichner
   let stoffe: "" | "warten" | "da" | "ohne" = "";
-  const wartet = (p: Platz | null) => !!p && innen.fein(p.m.motiv) && (stoffe === "" || stoffe === "warten");
+  const wartet = (p: { m: Motiv } | null) => !!p && innen.fein(p.m.motiv) && (stoffe === "" || stoffe === "warten");
   const holen = () => {
     if (stoffe) return;
     stoffe = "warten";
@@ -172,6 +182,25 @@ function bauen() {
   /** Wartet, bis die Grafikkarte wirklich fertig ist, und sagt, wie spät es dann ist. Bremst, darum nur zum Messen. */
   const uhr = () => { g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); return performance.now(); };
 
+  type Szene = { m: { d: number; haus: number[] }; kam: number; licht: { o: { ri: number; hoch: number }; himmel?: number[] }; bewegen: (k: number) => void; umriss: number[]; sonne: number[] | null; glut: number[] };
+  /** Stellt die Kamera und das Licht für die `n`-te von `viele` Aufnahmen auf; `ort` und `sonne` sind ihre Plätze in der Mitte, `scharf` = Entfernung der
+   * Schärfe. */
+  function aufstellen(szene: Szene, ort: number[], sonne: { ri: number; hoch: number }, scharf: number, n: number, viele: number, [BR, HO, B, H]: number[]): void {
+    // Punkte auf einer Sonnenblumenspirale füllen die Blende gleichmäßig
+    const r = Math.sqrt((n + 0.5) / viele), a = n * 2.39996, x = Math.cos(a) * r, y = Math.sin(a) * r, k = (szene.kam * Math.PI) / 180, ax = x * BLENDE, ay = y * BLENDE;
+    K.ort = [ort[0] + Math.cos(k) * ax, ort[1] + ay, ort[2] + Math.sin(k) * ax];
+    K.sx = (2 * K.f * ax) / BR / scharf + ((((n * 0.7549) % 1) - 0.5) * 2) / B;
+    K.sy = (2 * K.f * ay) / HO / scharf + ((((n * 0.5698) % 1) - 0.5) * 2) / H;
+    szene.licht.o = { ri: sonne.ri + y * SONNE, hoch: sonne.hoch + x * SONNE };
+    // Jede Aufnahme bekommt ihr Himmelslicht aus einer anderen Richtung; zusammen ergibt das die Verschattung in Nischen und unter Kanten
+    const oben = 0.1 + 0.9 * umgekehrt(n + 1), seite = Math.sqrt(1 - oben * oben);
+    szene.licht.himmel = [Math.cos(n * 2.39996) * seite, oben, Math.sin(n * 2.39996) * seite];
+    if (n) szene.bewegen(Math.floor(umgekehrt(n) * 8));
+    M.lichtNeu();
+  }
+  const dazu = (n: number) => { g.enable(g.BLEND); if (kannHalb) g.blendFunc(g.ONE, g.ONE); else { g.blendColor(0, 0, 0, 1 / n); g.blendFunc(g.CONSTANT_ALPHA, g.ONE_MINUS_CONSTANT_ALPHA); } };
+  const summenart = () => (kannHalb ? halb!.HALF_FLOAT_OES : g.UNSIGNED_BYTE);
+
   /** Rechnet ein Motiv, je Aufruf eine Aufnahme, damit nichts stockt; am Anfang und auf langsamen Geräten in noch kleineren Schritten. Gibt false zurück,
    * wenn es fertig ist. */
   function rechner(p: Platz): () => boolean {
@@ -190,12 +219,12 @@ function bauen() {
     };
     const leer = () => [...[0, 1, 2, 3].map(() => ziel(B, H)), ziel(B >> 1, H >> 1)];
     const fein = stoffe === "da" && innen.fein(p.m.motiv), viele = fein ? FEINE : AUFNAHMEN, geduld = fein ? 2 * GEDULD : GEDULD;
-    let strahlen = 0, n = 0, seit = 0, szene: { m: { d: number; haus: number[] }; kam: number; licht: { o: { ri: number; hoch: number }; himmel?: number[] }; bewegen: (k: number) => void; sonne: number[] | null; glut: number[] }, himmel: Ziel, nah: Ziel, felder: Ziel, scharf = 1, ort: number[], sonne: { ri: number; hoch: number }, w: NonNullable<typeof werk>;
+    let strahlen = 0, n = 0, seit = 0, szene: Szene, himmel: Ziel, nah: Ziel, felder: Ziel, scharf = 1, ort: number[], sonne: { ri: number; hoch: number }, w: NonNullable<typeof werk>;
     function* schritte(): Generator<void, void> {
      for (;;) {
       if (n === 0) {
         seit = performance.now() - pause;
-        w = werk ??= { szene: ziel(B, H, { tief: true }), halb: ziel(B >> 1, H >> 1, { tief: true }), summen: [0, 0, 0, 0, 1].map((x) => ziel(B >> x, H >> x, { art: kannHalb ? halb!.HALF_FLOAT_OES : g.UNSIGNED_BYTE })), ganz: ziel(B, H), l1: ziel(B >> 2, H >> 2), l2: ziel(B >> 2, H >> 2) };
+        w = werk ??= { szene: ziel(B, H, { tief: true }), halb: ziel(B >> 1, H >> 1, { tief: true }), summen: [0, 0, 0, 0, 1].map((x) => ziel(B >> x, H >> x, { art: summenart() })), ganz: ziel(B, H), l1: ziel(B >> 2, H >> 2), l2: ziel(B >> 2, H >> 2) };
         szene = innen.einrichten(p.m, M, [BR, HO, OB], fein);
         strahlen = fein && szene.sonne && szene.licht.o.hoch < 24 && !["regen", "gewitter", "schnee", "bedeckt", "nebel"].includes(p.m.wetter ?? "") ? 1 : 0;
         ort = K.ort; sonne = szene.licht.o;
@@ -221,25 +250,14 @@ function bauen() {
         for (const z of w.summen) { g.bindFramebuffer(g.FRAMEBUFFER, z.f); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); }
         yield;
       }
-      // Punkte auf einer Sonnenblumenspirale füllen die Blende gleichmäßig
-      const r = Math.sqrt((n + 0.5) / viele), a = n * 2.39996, x = Math.cos(a) * r, y = Math.sin(a) * r, k = (szene.kam * Math.PI) / 180, ax = x * BLENDE, ay = y * BLENDE;
-      K.ort = [ort[0] + Math.cos(k) * ax, ort[1] + ay, ort[2] + Math.sin(k) * ax];
-      K.sx = (2 * K.f * ax) / BR / scharf + ((((n * 0.7549) % 1) - 0.5) * 2) / B;
-      K.sy = (2 * K.f * ay) / HO / scharf + ((((n * 0.5698) % 1) - 0.5) * 2) / H;
-      szene.licht.o = { ri: sonne.ri + y * SONNE, hoch: sonne.hoch + x * SONNE };
-      // Jede Aufnahme bekommt ihr Himmelslicht aus einer anderen Richtung; zusammen ergibt das die Verschattung in Nischen und unter Kanten
-      const oben = 0.1 + 0.9 * umgekehrt(n + 1), seite = Math.sqrt(1 - oben * oben);
-      szene.licht.himmel = [Math.cos(n * 2.39996) * seite, oben, Math.sin(n * 2.39996) * seite];
-      if (n) szene.bewegen(Math.floor(umgekehrt(n) * 8));
-      M.lichtNeu();
+      aufstellen(szene, ort, sonne, scharf, n, viele, [BR, HO, B, H]);
       n++;
       for (const [i, teil] of ["boden", 0, 1, 2, "licht"].entries()) {
         // Gemessen wird einmal, am Boden der zweiten Aufnahme: In der ersten steckt noch das Einrichten. Er macht gut ein Drittel aus
         const vor = n === 2 && !i && !tempo ? uhr() : 0;
         const film = i < 4 ? w.szene : w.halb;
         M.bild(szene.kam, szene.m, 3, film, teil);
-        g.enable(g.BLEND);
-        if (kannHalb) g.blendFunc(g.ONE, g.ONE); else { g.blendColor(0, 0, 0, 1 / n); g.blendFunc(g.CONSTANT_ALPHA, g.ONE_MINUS_CONSTANT_ALPHA); }
+        dazu(n);
         fuellen(summe, w.summen[i], { a: film.t }, { k: 1 });
         g.disable(g.BLEND);
         if (vor) tempo = (uhr() - vor) * 2.5;
@@ -268,6 +286,59 @@ function bauen() {
     const lauf = schritte();
     return () => !lauf.next().done;
   }
+
+  // ---------------------------------------------------------------- Das Foto für „Umsehen“
+
+  interface Foto { schl: string; bild: HTMLCanvasElement }
+  let fotos: Foto[] = [], wunsch: { m: Motiv; schl: string; da: ((b: HTMLCanvasElement | null) => void)[] } | null = null, arbeitFuer = "", zuletzt = 0;
+  const erfuellen = (b: HTMLCanvasElement | null) => { const w = wunsch; wunsch = null; w?.da.forEach((f) => f(b)); };
+  /** Ein breites Bild vom Motiv ohne Himmel, je Aufruf eine Aufnahme. Am Ende kommt es in Streifen von der Grafikkarte, damit nichts stockt. */
+  function fotograf(m: Motiv): () => boolean {
+    const schl = schluessel(m), lahm = tempo > LANGSAM, B = lahm ? 900 : Math.min(1700, Math.round(FOTO.BR * Math.max(mass.b / 390, mass.h / 844) * mass.q)), H = Math.round((B * FOTO.HO) / FOTO.BR), viele = lahm ? 3 : AUFNAHMEN;
+    arbeitFuer = schl;
+    function* schritte(): Generator<void, void> {
+      werkWeg();
+      const fein = stoffe === "da" && innen.fein(m.motiv), szene: Szene = innen.einrichten(m, M, [FOTO.BR, FOTO.HO, FOTO.OB], fein, true), ort = K.ort, sonne = szene.licht.o, scharf = szene.m.d - szene.m.haus[3] * 0.75;
+      const film = ziel(B, H, { tief: true }), menge = ziel(B, H, { art: summenart() }), l1 = ziel(B >> 2, H >> 2), l2 = ziel(B >> 2, H >> 2), aus = ziel(B, H);
+      halbfertig = [film, menge, l1, l2, aus];
+      g.bindFramebuffer(g.FRAMEBUFFER, menge.f); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT);
+      yield;
+      for (let n = 0; n < viele; n++) {
+        aufstellen(szene, ort, sonne, scharf, n, viele, [FOTO.BR, FOTO.HO, B, H]);
+        M.bild(szene.kam, szene.m, 3, film);
+        dazu(n + 1);
+        fuellen(summe, menge, { a: film.t }, { k: 1 });
+        g.disable(g.BLEND);
+        yield;
+      }
+      K.ort = ort; K.sx = K.sy = 0; szene.licht.o = sonne;
+      const k = kannHalb ? 1 / viele : 1, [r, gr, bl] = szene.umriss.map((x) => x / 255);
+      fuellen(summe, film, { a: menge.t }, { k });
+      fuellen(unscharf, l1, { a: film.t }, { r: [4 / B, 0], ab: 0.72 });
+      fuellen(unscharf, l2, { a: l1.t }, { r: [0, 6 / H], ab: 0 });
+      fuellen(abzug, aus, { a: menge.t, l: l2.t }, { k, ton: fein ? 1 : 0, rg: [r, gr], bd: [bl, RUNDUM[m.motiv] === "meer" ? 0 : 0.88] });
+      const bild = document.createElement("canvas"), x = bild.getContext("2d")!, streifen = Math.ceil(H / 8);
+      bild.width = B; bild.height = H;
+      for (let y = 0; y < H; y += streifen) {
+        const h = Math.min(streifen, H - y), p = new Uint8ClampedArray(B * h * 4);
+        g.bindFramebuffer(g.FRAMEBUFFER, aus.f); g.readPixels(0, y, B, h, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(p.buffer));
+        x.putImageData(new ImageData(p, B, h), 0, y);
+        yield;
+      }
+      halbfertig.forEach(weg); halbfertig = [];
+      // Eines für jetzt und eines für die Nacht
+      fotos = [{ schl, bild }, ...fotos].slice(0, 2);
+      if (wunsch?.schl === schl) erfuellen(bild);
+    }
+    const lauf = schritte();
+    return () => !lauf.next().done;
+  }
+  /** Steht das Startbild, entsteht das Foto schon im Voraus, damit „Umsehen“ sofort aufgeht. */
+  function vorrat(t: number): Motiv | null {
+    const p = plaetze.get(reihenfolge[stelle] ?? "");
+    return p?.jetzt && tempo <= LANGSAM && t - p.jetzt.seit > 1200 && !fotos.some((f) => f.schl === schluessel(p.m)) ? p.m : null;
+  }
+
   /** Erst der Ort, den man sieht, dann seine Nachbarn; weiter weg liegt nichts im Speicher. */
   function naechste(): Platz | null {
     for (const d of tempo > LANGSAM ? [0] : [0, 1, -1]) { const id = reihenfolge[stelle + d], p = id ? plaetze.get(id) : null; if (p && p.jetzt?.schl !== schluessel(p.m)) return p; }
@@ -360,12 +431,16 @@ function bauen() {
     if (!an || ruht || document.hidden || g.isContextLost()) return;
     // Unter „Umsehen“ sieht man das Bild nicht; dort gehört die Grafik der Rundumansicht
     const unter = !!leinwand.closest(".umauf");
-    if (unter && vorn) { clearTimeout(spaeter); spaeter = setTimeout(weiter, 300); return; }
+    if (unter && vorn && !wunsch) { clearTimeout(spaeter); spaeter = setTimeout(weiter, 300); return; }
     messen();
     if (!mass.b) return;
-    const p = arbeit || unter ? null : naechste();
-    if (wartet(p)) holen(); else if (p) arbeit = rechner(p);
-    if (arbeit && !unter) {
+    if (wunsch && arbeit && arbeitFuer !== wunsch.schl) abbrechen();
+    const p = arbeit || unter || wunsch ? null : naechste(), f = arbeit || p ? null : wunsch?.m ?? (unter ? null : vorrat(t));
+    if (wartet(p ?? (f && { m: f }))) holen(); else if (p) { arbeitFuer = ""; arbeit = rechner(p); } else if (f) arbeit = fotograf(f);
+    // Das Foto im Voraus darf das Kippen nicht ruckeln lassen: Bewegt sich das Bild, geht es nur hin und wieder weiter
+    const kippt = Math.abs(zx - kx) + Math.abs(zy - ky) > 0.004, ruhe = !!arbeit && !!arbeitFuer && !wunsch && kippt && t - zuletzt < 250;
+    if (arbeit && (!unter || wunsch) && !ruhe) {
+      zuletzt = t;
       if (!arbeit()) arbeit = null;
       // Nichts im Voraus bestellen: Sonst wartet ein Tippen, bis alles abgearbeitet ist
       if (tempo > LANGSAM) uhr();
@@ -377,14 +452,15 @@ function bauen() {
     const regt = zeigen(t) || gelegt || (!!vorn && Math.abs(zx - kx) + Math.abs(zy - ky) > 0.004);
     const offen = naechste();
     if (!arbeit && !offen) werkWeg();
-    if (regt || unter || arbeit || (offen && !wartet(offen))) weiter();
+    if (regt || unter || arbeit || wunsch || (offen && !wartet(offen))) weiter();
+    else if (plaetze.get(vorn ?? "")?.jetzt) { clearTimeout(spaeter); if (vorrat(Infinity)) spaeter = setTimeout(weiter, 1300); }
   }
   const weiter = () => { if (!lauf && an && !ruht) lauf = requestAnimationFrame(schritt); };
   const groesse = new ResizeObserver(weiter);
   groesse.observe(leinwand);
   document.addEventListener("visibilitychange", weiter);
   // Nimmt das Handy den Speicher weg, zeigt die Seite das flache Bild; beim nächsten Öffnen beginnt alles neu
-  leinwand.addEventListener("webglcontextlost", () => { zeichner = null; groesse.disconnect(); document.removeEventListener("visibilitychange", weiter); if (an) verloren(); });
+  leinwand.addEventListener("webglcontextlost", () => { zeichner = null; erfuellen(null); groesse.disconnect(); document.removeEventListener("visibilitychange", weiter); if (an) verloren(); });
   const nurNoch = (ids: Set<string | null>) => { for (const [id, p] of plaetze) if (!ids.has(id)) { bildWeg(p.jetzt); bildWeg(p.davor); plaetze.delete(id); abbrechen(); } };
 
   return {
@@ -406,13 +482,24 @@ function bauen() {
     finger(liegt: boolean): void { halten(liegt ? 3000 : 120); },
     /** Neigung von -1 bis 1. Winziges Zittern der Hand löst kein neues Bild aus. */
     neigen(x: number, y: number): void { if (Math.abs(x - zx) + Math.abs(y - zy) > 0.012) { zx = x; zy = y; weiter(); } },
+    /** Das Foto eines Motivs ohne Himmel für „Umsehen“: sofort, wenn es schon da ist, sonst sobald es fertig ist; `null`, wenn daraus nichts wird. */
+    foto(m: Motiv, da: (bild: HTMLCanvasElement | null) => void): void {
+      // Ein paar Minuten machen keinen Unterschied, dann gilt das Foto aus dem Vorrat
+      const p = plaetze.get(m.id)?.m, w = p && Math.abs(p.zeit - m.zeit) < 12 * 6e4 ? { ...m, zeit: p.zeit } : m, schl = schluessel(w), da2 = fotos.find((f) => f.schl === schl);
+      if (da2) return da(da2.bild);
+      if (!an || g.isContextLost()) return da(null);
+      if (wunsch?.schl === schl) { wunsch.da.push(da); return; }
+      erfuellen(null);
+      wunsch = { m: w, schl, da: [da] };
+      weiter();
+    },
     zeigenIn(halter: HTMLElement, rufe: Rufe): void { ({ ruhig, feld, fertig, verloren } = rufe); halter.append(leinwand); an = true; rolle = NaN; umschalten(null); weiter(); },
     /** Die Seite geht zu: anhalten und nur das Bild behalten, das zuletzt zu sehen war. */
     zu(): void {
       an = false; cancelAnimationFrame(lauf); lauf = 0; clearTimeout(gleich); ruht = 0;
       for (const s of staende.values()) s.c.remove();
       staende.clear(); umschalten(null);
-      abbrechen();
+      erfuellen(null); abbrechen(); clearTimeout(spaeter); fotos = fotos.slice(0, 1);
       nurNoch(new Set([reihenfolge[stelle] ?? null]));
       werkWeg();
       leinwand.remove();

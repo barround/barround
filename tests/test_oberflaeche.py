@@ -337,9 +337,11 @@ def test_startseite_blaettern_und_starten(adresse, handy):
     startseite(page, adresse.url, ("Zum Anker", "kneipe"), ("Zur Laterne", "pub"))
     sichtbar = page.locator(".ok.an")
     expect(sichtbar.get_by_role("heading")).to_have_text("Zum Anker")
-    # Die Eckkneipe gibt es nicht in 3D: kein Knopf, und ein Tipp aufs Bild startet keinen Abend
-    expect(knopf(page, "Umsehen")).to_have_count(0)
+    # Ein Tipp aufs Bild startet keinen Abend, er öffnet nur „Umsehen“
     sichtbar.click(position={"x": 195, "y": 300})
+    expect(page.get_by_role("dialog", name="Umsehen")).to_be_visible()
+    knopf(page, "Zurück zur Karte").click()
+    expect(page.get_by_role("dialog", name="Umsehen")).to_have_count(0)
     expect(page.get_by_role("heading", name="Wo bist du heute?")).to_be_visible()
     knopf(page, "Zur Laterne").click()
     expect(sichtbar.get_by_role("heading")).to_have_text("Zur Laterne")
@@ -1322,6 +1324,59 @@ def test_startseite_ohne_3d_zeigt_das_flache_bild(adresse, handy):
     motiv_pub(page, adresse)
     seite(page, adresse.url, "ort")
     expect(page.locator(".ok.an svg.sz")).to_have_count(1)
+
+
+def test_umsehen_geht_mit_jedem_motiv_und_ohne_3d(adresse, handy):
+    """Am eigenen Ort steht das Motiv vor dem Himmel und Umrisse rundherum, ganz ohne 3D. Das braucht erst die Weltreise."""
+    handy.add_init_script("""(() => { const alt = HTMLCanvasElement.prototype.getContext; window.gefragt = 0;
+        HTMLCanvasElement.prototype.getContext = function (art, ...r) { if (/webgl/.test(art)) { window.gefragt++; return null; } return alt.call(this, art, ...r); }; })()""")
+    page = handy.new_page()
+    page.emulate_media(reduced_motion="reduce")
+    page.clock.install(time="2026-12-27T22:00:00")
+    startseite(page, adresse.url, ("Zur Laterne", "weinberg"))
+    fenster, motiv = page.get_by_role("dialog", name="Umsehen"), page.locator(".um3 .vorn")
+    himmel = """() => { const c = document.querySelector('#himmel'), d = c.getContext('2d').getImageData(0, c.height * .6, c.width, c.height * .3).data;
+        const f = new Set(); for (let i = 0; i < d.length; i += 4) f.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return f.size; }"""
+    knopf(page, "Umsehen").click()
+    expect(fenster.get_by_text("0 von 30 gefunden")).to_be_visible()
+    expect(motiv.locator("svg.sz")).to_be_visible()
+
+    def drehen() -> None:
+        page.mouse.move(330, 420)
+        page.mouse.down()
+        page.mouse.move(60, 420, steps=6)
+        page.mouse.up()
+    # Einmal halb herum: Das Motiv ist hinter einem, dort stehen Umrisse mit Fenstern statt einer leeren Fläche
+    for _ in range(4):
+        drehen()
+    expect(motiv).to_be_hidden()
+    assert page.evaluate(himmel) > 40
+    assert page.evaluate("window.gefragt") == 0
+    fenster.locator("#reiseknopf").click()
+    page.locator("[data-ziel=gizeh]").click()
+    meldung = page.get_by_text("Dieser Browser kann keine 3D-Bilder zeigen")
+    expect(meldung).to_be_visible()
+    # Sie liegt über dem Fenster, nicht darunter
+    assert meldung.evaluate("e => { e.style.pointerEvents = 'auto'; const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e; }")
+    # Danach geht es am eigenen Ort weiter
+    expect(fenster.locator("#reisename")).to_have_text("Zur Laterne")
+    knopf(page, "Zurück zur Karte").click()
+    expect(fenster).to_have_count(0)
+
+
+def test_umsehen_zeigt_das_foto_aus_dem_3d_modell(adresse, handy):
+    """Bei Motiven mit 3D-Modell steht dasselbe Haus da wie auf der Startseite, ohne Himmel und mit weichen Seiten."""
+    page = handy.new_page()
+    page.emulate_media(reduced_motion="reduce")
+    page.clock.install(time="2026-12-27T22:00:00")
+    startseite(page, adresse.url, ("Zur Laterne", "pub"))
+    knopf(page, "Umsehen").click()
+    foto = page.locator(".um3 .vorn canvas")
+    expect(foto).to_have_count(1, timeout=20000)
+    expect(page.locator(".um3 .vorn svg")).to_have_count(0)
+    deckt = foto.evaluate("""e => { const x = e.getContext('2d'), an = (u, v) => x.getImageData(Math.floor(e.width * u), Math.floor(e.height * v), 1, 1).data[3];
+        return { rand: an(0, .8), haus: an(.5, .6), himmel: an(.5, .02) }; }""")
+    assert deckt["haus"] == 255 and deckt["rand"] < 10 and deckt["himmel"] < 10
 
 
 def test_neuer_ort_mit_lage_und_karte(adresse, handy):

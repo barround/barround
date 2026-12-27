@@ -1,14 +1,17 @@
 // @ts-nocheck
-// „Umsehen“ und Weltreise: ein Fenster über der Startseite, in dem man von der Dachkante rundum schaut, bei
-// Nacht Sternbilder findet und neun Wahrzeichen besucht. Eigener kleiner 3D-Zeichner ohne Bibliothek (WebGL). Die Datei wird
-// erst beim ersten Öffnen geladen, der Start der App bleibt so schnell wie ohne sie. Dicht geschrieben und ohne Typen, weil
+// „Umsehen“ und Weltreise: ein Fenster über der Startseite. Am eigenen Ort schaut man vor dem Motiv in den Himmel (hinauf.ts), findet bei Nacht
+// Sternbilder und besucht neun Wahrzeichen in 3D. Eigener kleiner 3D-Zeichner ohne Bibliothek (WebGL); er rechnet auch die Bilder der Startseite
+// (startbild.ts). Die Datei wird erst bei Bedarf geladen, der Start der App bleibt so schnell wie ohne sie. Dicht geschrieben und ohne Typen, weil
 // unverändert aus dem Entwurf übernommen.
 import { JZ, HERBST, KRAFT, WARM, cs, farb, farben, faerben, hx, jzSetzen, kraftSetzen, laubfarbe, liegtSchnee, mi, mild, toenen, zufall } from "../bild/farben";
 import { LICHT, LU, PROFIL, STRAHLER, advent, festAn, lichtAn, lichtArt, lichtSetzen, neonAn } from "../bild/licht";
+import { MOTIVNAME } from "../bild/motive";
 import { szenenFarben } from "../bild/szene";
+import { ortsBild } from "../bild/zeichnen";
 import { lokal, lokalSetzen } from "../daten/app.svelte";
 import { fuehlen } from "../daten/geraet.svelte";
 import { G, MITTE, jahreszeit, mond, mondAlter, reihe, rund, sonne, sternOrt } from "../kern/himmel";
+import { hinaufBauen } from "./hinauf";
 import { ANZAHL, BILDER, GRIECHISCH, NAMEN, REISE, istBild } from "./sternbilder";
 import "./umsehen.css";
 
@@ -118,11 +121,11 @@ const nimm=(x,z,r,art)=>{const [X,,Z]=wo(x,0,z);if(aufWeg(x,z,r)||DINGE.some(d=>
 const weg=(x1,z1,x2,z2,b,f,geh=false)=>{if(geh!==null){const p=wo(x1,0,z1),q=wo(x2,0,z2);WEGE.push({a:[p[0],p[2]],b:[q[0],q[2]],br:b,geh})}const l=Math.hypot(x2-x1,z2-z1),u=-(z2-z1)/l*b/2,v=(x2-x1)/l*b/2;boden([[x1+u,0,z1+v],[x2+u,0,z2+v],[x2-u,0,z2-v],[x1-u,0,z1-v]],f)};
 const tupfen=()=>{const flach=JZ.herbst>.25;const l=JZ.schnee?[]:JZ.n==="fruehling"?[[255,236,150],[255,205,220]]:JZ.n==="sommer"?[[250,210,90],[214,84,70]]:JZ.herbst>.25?HERBST.slice(0,3):[];const n=JZ.n==="herbst"?170:90;if(l.length)for(let k=0;k<n;k++){const w=zufall(k+400)*6.28,r=9+zufall(k+500)*19;if(!flach&&aufWeg(Math.cos(w)*r,Math.sin(w)*r,.3))continue;boden(KR(5).map(([a,b])=>[Math.cos(w)*r+a*.09,0,Math.sin(w)*r+b*.09]),farb(F.v,l[k%l.length],1))}};
 
-/* ---------- Orte. d und auge = Abstand und Augenhoehe der Karte; vor und hoch = fester Standort zum Umsehen, an der Dachkante, bewegt = was sich in jedem Bild aendert ---------- */
+/* ---------- Orte. d und auge = Abstand und Augenhoehe vor dem Motiv, bewegt = was sich in jedem Bild aendert ---------- */
 let OSTEN=180; // vorn zeigt zum Betrachter der Karte: noerdlich des Aequators nach Norden, suedlich nach Sueden
 
 const ORTE={
-pub:{name:"Zur Laterne",wo:"neu",lage:[35,14.5],d:29,vor:9.5,hoch:16.4,auge:3.1,huegel:26,teich:155,rad:58,kern:[0,4,6],fein:true,moment:24.3,haus:[-7.5,6.45,-5.2,7.05,.15],bau(){
+pub:{name:"Zur Laterne",wo:"neu",lage:[35,14.5],d:29,auge:3.1,huegel:26,teich:155,rad:58,kern:[0,4,6],fein:true,moment:24.3,haus:[-7.5,6.45,-5.2,7.05,.15],bau(){
   wiese(F.bo);ring(620,18,46,1,F.f);ring(430,7,20,4,F.fern);belegt(0,0,8.4);bei(0,0,OSTEN,dorf);tupfen();
   bei(0,0,OSTEN,()=>{ // vorn = +z
     // Haus
@@ -159,7 +162,7 @@ pub:{name:"Zur Laterne",wo:"neu",lage:[35,14.5],d:29,vor:9.5,hoch:16.4,auge:3.1,
     if(!abend&&warm&&U.a<30)for(let k=0;k<40;k++)schein2(-6+zufall(k+3)*12,.5+zufall(k+5)*5,12+zufall(k+7)*10,.035,.5,"#fff6d8");
     if(JZ.n==="herbst"&&JZ.herbst>.3)for(let k=0;k<26;k++){const x=-6+zufall(k+3)*12,y=.4+zufall(k+5)*6,z=9+zufall(k+7)*11,w=zufall(k)*6.28,c=farb(F.n,HERBST[k%3],.8);mitte=[x,y-9,z];fl([[x-.07,y,z],[x,y+.05*Math.sin(w),z+.06],[x+.07*Math.cos(w),y+.06,z],[x,y-.03,z-.06]],c)}stumm=false});
 },bewegt(t){dorfBewegt(t)}},
-kueste:{name:"Zum Anker",wo:"12 Abende · vor 5 Tagen",lage:[75,19],d:42,vor:9,hoch:21,auge:3.4,huegel:3,fein:true,haus:[-9.5,10,-7,9.6],bau(){
+kueste:{name:"Zum Anker",wo:"12 Abende · vor 5 Tagen",lage:[75,19],d:42,auge:3.4,huegel:3,fein:true,haus:[-9.5,10,-7,9.6],bau(){
   for(let k=0;k<24;k++){const [a,b]=richt(k*15),[c,d]=richt(k*15+15);boden([[0,0,0],[a*1500,0,b*1500],[c*1500,0,d*1500]],F.wasser,4)}
   ring(900,20,74,2,F.f,90,8,150);ring(560,6,26,5,F.fern,90,20,118);ring(1100,6,24,8,F.f,90,170,236);
   if(polar())for(let k=0;k<13;k++){const [x,z]=richt(k*28+zufall(k)*16),r=74+zufall(k+7)*160;scholle(x*r,z*r,2+zufall(k+3)*7,4+zufall(k+5)*9,k)}
@@ -183,7 +186,7 @@ kueste:{name:"Zum Anker",wo:"12 Abende · vor 5 Tagen",lage:[75,19],d:42,vor:9,h
 },bewegt(t){voegel(t,8,24,17,F.hell,.6);bei(0,0,OSTEN,()=>{
     boot3(4.6,15,80,F.rot,1,t);for(const [w,q,d,f,s] of [[15,68,30,F.blau,2],[78,84,140,F.gruen,3.4],[131,64,250,F.rot,5],[204,90,60,F.blau,7],[262,72,190,F.gruen,9],[318,82,100,F.rot,11]]){const [x,z]=richt(w);boot3(x*q,z*q,d,f,s,t)}
   });if(U.a<3)bei(0,0,OSTEN,()=>bei(-2.2,-.6,0,()=>{for(const s of [0,180]){const [x,z]=richt(t*14+s);strahl([0,14.7,0],[x*95,14.2,z*95],.35,7,"#fff2c8",.12+.5*U.nacht)}},2.3))}},
-festival:{name:"Open Air",wo:"neu",lage:[-35,18.5],d:36,vor:13,hoch:13.2,auge:4.2,huegel:24,rad:40,fein:true,erde:true,haus:[-11.6,11.6,-4.6,5.9],bau(){
+festival:{name:"Open Air",wo:"neu",lage:[-35,18.5],d:36,auge:4.2,huegel:24,rad:40,fein:true,erde:true,haus:[-11.6,11.6,-4.6,5.9],bau(){
   const auf=1-(1-reihe(LU.std,PROFIL.buehne));
   wiese(F.bo);ring(640,16,44,7,F.f);ring(340,8,18,9,F.fern);tupfen();
   bei(0,0,OSTEN,()=>{const dk=F.v,B=15,T=8,eis=F.n;
@@ -230,7 +233,7 @@ const berg=(x,z,h,r,s)=>gipfel(x,z,h,r,s*2.7,{hang:F.f,schnee:JZ.schnee?-1:.6,st
 const pinguin=(x,z,s)=>{const h=.95+zufall(s)*.25;schild(x,.02,z,[[-.2,0],[.2,0],[.25,h*.45],[.16,h*.78],[-.16,h*.78],[-.25,h*.45]],F.v);scheibe(x,h*.86,z,.15,F.v);schild(x,.02,z,[[-.12,.06,0,0],[.12,.06,0,0],[.15,h*.42,0,0],[.09,h*.7,0,0],[-.09,h*.7,0,0],[-.15,h*.42,0,0]],F.hell)};
 const scholle=(x,z,h,r,s)=>gipfel(x,z,h,r*1.2,s*1.9,{fels:F.hell,schnee:.12,steil:.62,n:16,m:5,y:-.6});
 Object.assign(ORTE,{
-strandbar:{name:"Palmenbar",wo:"5 Abende · vor 3 Wochen",lage:[0,9.5],d:29,vor:9,hoch:11,auge:3.2,huegel:3,warm:true,fein:true,haus:[-6.4,6.4,-6.4,6.4],bau(){
+strandbar:{name:"Palmenbar",wo:"5 Abende · vor 3 Wochen",lage:[0,9.5],d:29,auge:3.2,huegel:3,warm:true,fein:true,haus:[-6.4,6.4,-6.4,6.4],bau(){
   wiese(F.sand);
   bei(0,0,OSTEN,()=>{ // vorn = +z, dahinter das Meer
     const nassS=misch(F.sand,F.v,.2),schaum=misch(F.hell,F.sand,.15);BELAG.set(nassS,4).set(schaum,4);for(const [v,f,art] of FEINBAU?[[2.6,misch(F.sand,F.v,.07),7],[1.5,nassS,7],[0,schaum,7],[-.5,F.wasser,4]]:[[0,F.hell,5],[-.9,F.wasser,4]])for(let k=0;k<60;k++){const x=u=>Math.sinh((u-30)/6)*9.5,z=u=>-13.5+v+Math.sin(x(u)*.12)*1.3+Math.sin(x(u)*.31+1)*.5-Math.abs(x(u))*.05;boden([[x(k),0,z(k)],[x(k+1),0,z(k+1)],[x(k+1)*1.0001,0,-1500],[x(k),0,-1500]],f,art)}
@@ -251,7 +254,7 @@ strandbar:{name:"Palmenbar",wo:"5 Abende · vor 3 Wochen",lage:[0,9.5],d:29,vor:
     mitte=[0,-1e4,0];for(const [x,z,b,h] of [[-260,-520,150,46],[330,-640,220,38]])for(let k=0;k<12;k++){const y=u=>h*Math.sin(3.14*u/12)*(1+.25*Math.sin(u*2.3));fl([[x-b+b*k/6,-2,z],[x-b+b*(k+1)/6,-2,z],[x-b+b*(k+1)/6,y(k+1),z],[x-b+b*k/6,y(k),z]],F.f,5)}
   },0,1.28);
 },bewegt(t){bei(0,0,OSTEN,()=>{for(const [x,z,d,f,s] of [[-34,-52,20,F.rot,2],[46,-84,150,F.blau,5],[8,-120,60,F.gruen,8]])boot3(x,z,d,f,s,t);for(const [x,z,k,c] of [[-15,-9,1,F.rot],[17,-8,2,F.blau]])if(U.a>0&&da(760+k)){const X=x+Math.sin(t*.5+k)*3,Y=15+Math.sin(t*.8+k*2)*1.4;mitte=[X,Y,-99];fl([[X,Y+1.5,z],[X+.9,Y,z],[X,Y-1.6,z],[X-.9,Y,z]],c);stab([X,Y-1.6,z],[x,1.3,z+4],.012,F.hell,0,3);mensch(x,z+4,1.7,F.v,1)}});voegel(t,6,30,20,F.hell,.6)}},
-bergsee:{name:"Basislager",wo:"neu",lage:[-75,12],d:29,vor:9,hoch:8.6,auge:3.1,huegel:20,fein:true,haus:[-4.7,4.7,-4.4,5.3],bau(){
+bergsee:{name:"Basislager",wo:"neu",lage:[-75,12],d:29,auge:3.1,huegel:20,fein:true,haus:[-4.7,4.7,-4.4,5.3],bau(){
   wiese(F.bo);ring(700,10,70,3,F.f);
   bei(0,0,OSTEN,()=>{const dk=F.v,fe=neuF([132,128,122],.45),ho=farb(F.n,[150,96,60],.42),dc=JZ.schnee?JZ.sn:F.v;
     // zugefrorener See vorn, Steg
@@ -457,10 +460,11 @@ const rau2=(x,z)=>{const i=v=>((Math.round(v)%RAU)+RAU)%RAU;return rauschen[i(z)
 /* Wolken als weiche Bilder, je Tageszeit eingefaerbt */
 const WB=[],wolkenBild=(k,ob,un)=>{const W=256,H=128;if(!WB[k]){const m=document.createElement("canvas"),l=document.createElement("canvas");for(const c of [m,l]){c.width=W;c.height=H}const a=m.getContext("2d").createImageData(W,H),b=l.getContext("2d").createImageData(W,H),d=(x,y)=>{const u=(x/W-.5)*2,v=(y/H-.62)*2,q=rau2(x*.42+k*61,y*.62+k*37)*.72+rau2(x*1.5+k*23,y*1.9+k*11)*.28;return Math.max(0,Math.min(1,(q-.24-Math.abs(u)**2.6*.75-(v>0?v*v*1.9:v*v*.8)*.72)*3.4))};for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4,q=d(x,y);a.data[i+3]=q*255;b.data[i+3]=q*255*Math.max(0,Math.min(1,.42+(q-d(x+3,y-9))*1.1+(.55-y/H)*.75))}m.getContext("2d").putImageData(a,0,0);l.getContext("2d").putImageData(b,0,0);WB[k]={m,l,t:""}}const w=WB[k],s=ob+un;if(w.t!==s){w.t=s;const c=w.c??=document.createElement("canvas"),f=document.createElement("canvas");c.width=f.width=W;c.height=f.height=H;const x=c.getContext("2d"),y=f.getContext("2d");x.fillStyle=un;x.fillRect(0,0,W,H);x.globalCompositeOperation="destination-in";x.drawImage(w.m,0,0);y.fillStyle=ob;y.fillRect(0,0,W,H);y.globalCompositeOperation="destination-in";y.drawImage(w.l,0,0);x.globalCompositeOperation="source-atop";x.drawImage(f,0,0)}return w.c};
 /* Wo eine Richtung am Himmel im Bild steht: w = seitlich vom Blick, h = Hoehe, beides in Grad */
+for(const m of Object.keys(MOTIVNAME))ORTE[m]??={d:29,auge:3,bau(){}};
 const winkel=(a,b)=>((a-b+540)%360+360)%360-180;
 const blickS=(w,h)=>[Math.cos(h*G)*Math.sin(w*G),Math.sin(h*G),Math.cos(h*G)*Math.cos(w*G)],auge=(w,h)=>augeS(blickS(w,h)),augeS=([x,y,v])=>{const c=Math.cos(K.nk*G),n=Math.sin(K.nk*G),z=v*c+y*n;return z<.12?null:[195+K.f*x/z,HY-K.f*(y*c-v*n)/z]};
-/* Weg der Kamera: von der Karte erst etwas zurueck, dann hinauf an die Dachkante; der Blick streift dabei das Dach */
-const kameraSetzen=o=>{if(o.stand){K.e=1;K.ort=o.stand;K.nk=K.wunschNk;K.f=K.wunschF;return}const e=K.e=sanft(Math.max(0,(K.u-.1)/.9)),b=Math.sin(Math.PI*e),[x,z]=richt(U.kam+winkel(blickRicht(LAGE[0]),U.kam)*e),d=o.d+(o.vor-o.d)*e+7*b;K.ort=[-x*d,o.auge+(o.hoch-o.auge)*e+1.5*b,-z*d];K.nk=K.wunschNk*e-15*b;K.f=FO+(K.wunschF-FO)*e},sanft=u=>u*u*u*(u*(6*u-15)+10);
+/* Die Kamera bleibt vor dem Motiv stehen und kippt den Blick hinauf */
+const kameraSetzen=o=>{if(o.stand){K.e=1;K.ort=o.stand;K.nk=K.wunschNk;K.f=K.wunschF;return}const u=Math.max(0,(K.u-.14)/.86),e=K.e=u*u*(3-2*u),[x,z]=richt(U.kam);K.ort=[-x*o.d,o.auge,-z*o.d];K.nk=K.wunschNk*e;K.f=FO+(K.wunschF-FO)*e};
 /* Ein Bild am Himmel festmachen: b und h in Grad, mitte = wo im Bild der Ankerpunkt liegt. Es kippt und verzerrt sich wie der Himmel selbst,
    sonst drehen sich Wolken beim Umschauen mit. Canvas kann nur gerade verzerren, darum gilt die Rechnung an
    einem Punkt zwischen Wolkenmitte und Blickachse: nur an der Mitte gerechnet wurden Wolken neben dem Bild riesig und lagen wie Nebel ueber allem.
@@ -471,7 +475,7 @@ const tuchAn=(x,w,ho,b,h,mitte,bild)=>{const s=blickS(w,ho),bl=[0,Math.sin(K.nk*
   weit=(Math.hypot(...R)*b+Math.hypot(...O)*h)*.6;if(Math.abs(X-195)>K.BR/2+weit||Y<K.OB-weit||Y>K.OB+K.HO+weit)return;x.save();x.globalAlpha*=sicht;x.transform(R[0]*b,R[1]*b,-O[0]*h,-O[1]*h,X,Y);x.drawImage(bild,-.5,-mitte,1,1);x.restore()};
 const hoeheY=h=>HY-K.f*Math.tan(Math.max(-80,Math.min(80,h-K.nk))*G);
 const WOLKEN=Array.from({length:22},(_,k)=>[k*16.4+zufall(k+60)*9,330+zufall(k+70)*120,90+zufall(k+80)*170,3+zufall(k+85)*3]);
-const himmel=(leinwand,kam,o)=>{const x=leinwand.getContext("2d"),s=leinwand.height/K.HO,rx=(K.BR-390)/2,{S,M,p,c,a,hell}=U;x.setTransform(s,0,0,s,rx*s,-K.OB*s);const y1=hoeheY(38.5),y0=hoeheY(0),v=x.createLinearGradient(0,y1,0,y0);v.addColorStop(0,cs(c.o));v.addColorStop(Math.max(0,Math.min(1,(hoeheY(17.6)-y1)/(y0-y1))),cs(c.m));v.addColorStop(1,cs(c.h));x.fillStyle=v;x.fillRect(-rx-9,K.OB-9,K.BR+18,K.HO+18);
+const himmel=(leinwand,kam,o)=>{const x=leinwand.getContext("2d"),s=leinwand.height/K.HO,rx=(K.BR-390)/2,{S,M,p,c,a,hell}=U;x.setTransform(s,0,0,s,rx*s,-K.OB*s);const q0=o.reise?0:K.e,zw=(p,q)=>p+(q-p)*q0,y1=hoeheY(zw(38.5,66)),y0=hoeheY(0),v=x.createLinearGradient(0,y1,0,y0),stufe=(h,f)=>v.addColorStop(Math.max(0,Math.min(1,(hoeheY(h)-y1)/(y0-y1))),cs(f));v.addColorStop(0,cs(mi(c.o,[8,10,30],.12*q0)));if(q0){stufe(zw(28,46),mi(c.o,c.m,zw(.5,.12)));stufe(zw(23,31),mi(c.o,c.m,zw(.74,.48)))}stufe(zw(17.6,16),c.m);v.addColorStop(1,cs(c.h));x.fillStyle=v;x.fillRect(-rx-9,K.OB-9,K.BR+18,K.HO+18);
   const so=sternDunkel();if(so>.02)sterneMalen(x,kam,so);
   const hof=(X,Y,r,f,o2)=>{const q=x.createRadialGradient(X,Y,0,X,Y,r),z=hx(f).join();q.addColorStop(0,`rgba(${z},${o2})`);q.addColorStop(.3,`rgba(${z},${o2*.4})`);q.addColorStop(1,`rgba(${z},0)`);x.fillStyle=q;x.fillRect(X-r,Y-r,2*r,2*r)};
   const [X,Y]=auge(winkel(S.ri,kam),S.hoch)||[-9999,9999];const truebe={r:.22,n:.3,w:.6}[WETTER]??1;if(a>-9&&X>-900){hof(X,Math.min(Y,y0),320,a<8?"#ffb35c":"#fff0c4",.95*Math.sqrt(truebe)*reihe(a,[[-9,0],[-4,.75],[2,1],[12,.6],[30,.45]]))}if(a>-4){x.globalAlpha=truebe;x.fillStyle=a<7?"#ffe0a0":"#fff6da";x.beginPath();x.arc(X,Y,27,0,7);x.fill();x.globalAlpha=1}
@@ -761,27 +765,32 @@ const dunkelUhr=()=>{const alt=uhrz;let best=null,tief=99;const ab=ZONE?alt:12;f
 let nachtMerk=["",null];const naechsteNacht=()=>{const s=Z.tag+"|"+LAGE;if(nachtMerk[0]===s)return nachtMerk[1];const alt=Z.tag;let q=null;for(let d=1;d<220&&!q;d++){Z.tag=alt+d;const u=dunkelUhr();if(u!==null)q=[d,u]}Z.tag=alt;nachtMerk=[s,q];return q};
 /* ---------- Bedienung ---------- */
 const W=document.createElement("div");W.className="um3";W.tabIndex=-1;W.setAttribute("role","dialog");W.setAttribute("aria-label","Umsehen");let vonKnopf=null;W.innerHTML=UMINNEN;
-const $=s=>W.querySelector(s),sky=$("#himmel"),hy=W;let gl3=$("#szene"),ruhig=false,HW="",HW3="k",HL=null;
+const $=s=>W.querySelector(s),sky=$("#himmel"),hy=W;const VORN=hinaufBauen({K,FO,HY,auge,hoeheY});sky.after(VORN.vorn,VORN.fall);let gl3=$("#szene"),ruhig=false,HW="",HW3="k",HL=null;
 let Z={tag:0},uhrz=20,ort="pub",heim="pub",eigen={lage:MITTE,richt:null},blick=180,neuBauen=true,letzte=0,bauZeit=0,jetztUhr=null,jetztTag=0,M3=null;
 /* Das Wetter der Karte gilt auch hier: Schnee liegt und faellt, Regen und Nebel ebenso */
 const WET3={wolken:"h",wind:"h",bedeckt:"w",nebel:"n",regen:"r",schnee:"w",gewitter:"r"},heimWetter=()=>ORTE[ort].reise?"":HW;
-const schneien=t=>{const [ax,ay,az]=K.ort,f=misch(U.c.h,[255,255,255],.35+.5*U.hellTag);for(let k=0;k<190;k++){const w=zufall(k+7)*6.28,r=2.5+zufall(k+17)*13,h=((zufall(k+27)*14-t*(.8+zufall(k)*.7))%14+14)%14,y=ay-5+h,x=ax+Math.cos(w)*r+Math.sin(t*.6+k)*.35,z=az+Math.sin(w)*r,s=.012+.0024*r;if(y>.1)stab([x,y,z],[x+s*.4,y+s*1.6,z],s,f,5,4)}};
+/* Am eigenen Ort: das Motiv als Zeichnung oder, wo es ein 3D-Modell gibt, als Foto. Die Fotos macht startbild.ts; holen(zeit, da) reicht sie her, sofort oder spaeter.
+   Bis dahin steht das vorige Bild da, beim ersten Mal die Zeichnung */
+const daheim=()=>!ORTE[ort].reise;let holen=null,imFenster=false,/* fuer das Foto ohne Nebel: den legt das Fenster darueber */nurMotiv=false,bildFuer="",zurMitte=false;
+const motivSetzen=()=>{const s=[ort,augenblick(),LAGE,RICHTUNG,HW,HL].join("|");if(s===bildFuer)return;const leer=!bildFuer.startsWith(ort+"|");bildFuer=s;let da=false;holen?.(augenblick(),c=>{if(!c||bildFuer!==s)return;da=true;VORN.foto(ort,c,!ruhig&&K.u>0)});if(!da&&(leer||!holen))VORN.zeichnung(ort,ortsBild({motiv:ort,name:ORTE[ort].name,lage:LAGE,richtung:RICHTUNG,wetter:HW,liegt:HL??undefined,vorn:true},augenblick(),true))};
+const FALL={regen:"regen",gewitter:"regen",schnee:"schnee",nebel:"nebel"};
 /* Wird es zu langsam, zeichnet das Handy stufenweise groeber */
 let guete=1;const passend=()=>{const q=Math.min(2,devicePixelRatio||1)*guete,w=hy.clientWidth||390,h=hy.clientHeight||844,s=Math.max(w/390,h/844);K.BR=w/s;K.HO=h/s;K.OB=918-K.HO;for(const l of [sky,gl3]){l.width=Math.round(w*q);l.height=Math.round(h*q)}};
-const bauen=()=>{const a=performance.now(),o=ORTE[ort];WETTER=wetterHier();OSTEN=-blickRicht(LAGE[0]);umstaende(o,ort);sterneSetzen();topf=[];klar=[];grund=[];wasser=[];nasses=[];WEGE=[];DINGE=[];BELAG=new Map();LAMPEN=[];lage=[[1,0,0,1,0,0,0,1]];o.bau();if(WETTER==="n"&&!o.reise)nebeln();M3.lade("grund",grund);M3.lade("wasser",wasser);M3.lade("nass",nasses);M3.lade("fest",glatt(topf));M3.lade("klar",klar);neuBauen=false;bauZeit=performance.now()-a};
+const bauen=()=>{const a=performance.now(),o=ORTE[ort],heim2=imFenster&&daheim(),vorher=U?.kam;if(heim2)motivSetzen();WETTER=wetterHier();OSTEN=-blickRicht(LAGE[0]);umstaende(o,ort);sterneSetzen();if(heim2){/* das Motiv bleibt im Bild stehen, auch wenn sich der Blick mit der Uhrzeit etwas dreht */blick=zurMitte?U.kam:rund(blick+winkel(U.kam,vorher));zurMitte=neuBauen=false;bauZeit=performance.now()-a;return}topf=[];klar=[];grund=[];wasser=[];nasses=[];WEGE=[];DINGE=[];BELAG=new Map();LAMPEN=[];lage=[[1,0,0,1,0,0,0,1]];o.bau();if(WETTER==="n"&&!o.reise&&!nurMotiv)nebeln();M3.lade("grund",grund);M3.lade("wasser",wasser);M3.lade("nass",nasses);M3.lade("fest",glatt(topf));M3.lade("klar",klar);neuBauen=false;bauZeit=performance.now()-a};
 const RN=["Norden","Nordosten","Osten","Südosten","Süden","Südwesten","Westen","Nordwesten"];
-/* Ein Bild der Rundumansicht. Die ersten Zehntel blenden von der Karte ueber, dann faehrt die Kamera zurueck. */
-const malen3=(t,dt)=>{if(neuBauen)bauen();const o=ORTE[ort];K.u=ruhig?+K.offen:Math.max(0,Math.min(1,K.u+(K.offen?dt/2.9:-dt/1.5)));
+/* Ein Bild. Die ersten Zehntel blenden von der Startseite ueber, dann kippt der Blick nach oben. */
+const malen3=(t,dt)=>{if(neuBauen)bauen();const o=ORTE[ort];K.u=ruhig?+K.offen:Math.max(0,Math.min(1,K.u+(K.offen?dt/1.9:-dt/1.1)));
   if(ruf){const w=winkel(ruf.ri,blick),h=ruf.hoch-K.wunschNk,q=ruhig?1:1-Math.exp(-dt*3.2),z=Math.log(ruf.f/K.wunschF);blick=rund(blick+w*q);K.wunschNk+=h*q;K.wunschF*=Math.exp(z*q);if(Math.abs(w)+Math.abs(h)+Math.abs(z)*9<.2)ruf=null}
   if(!K.offen&&K.u>0)blick=rund(blick+winkel(U.kam,blick)*(1-Math.exp(-dt*5)));
-  kameraSetzen(o);const da=Math.min(1,K.u/.22);sky.style.opacity=gl3.style.opacity=da;HANDY.classList.toggle("umweg",K.u>=.99);
-  ZT=ruhig?0:t;const regt=hinsehen(dt);topf=[];klar=[];o.bewegt?.(ruhig?3:t);if(WETTER==="r")regen(ruhig?3:t);if(heimWetter()==="schnee"&&!wetterWahl[ort])schneien(ruhig?3:t);M3.lade("bfest",topf);M3.lade("bklar",klar);himmel(sky,blick,o);M3.bild(blick,o,ruhig?3:t);$("#richtung").textContent=RN[Math.round(blick/45)%8];return regt};
+  kameraSetzen(o);const da=Math.min(1,K.u/.22);const zuHaus=daheim();sky.style.opacity=da;gl3.style.opacity=zuHaus?0:da;HANDY.classList.toggle("umweg",K.u>=.99);
+  ZT=ruhig?0:t;const regt=hinsehen(dt);himmel(sky,blick,o);if(zuHaus){const x=sky.getContext("2d"),neben=winkel(blick,U.kam),art=wetterWahl[ort]?null:FALL[HW]||null,neb=art==="nebel"?nebelFarbe():null;x.globalAlpha=1;VORN.umrisse(x,neben,F,U.hellTag,neb);VORN.stellen(hy.clientWidth||390,hy.clientHeight||844,neben,da);VORN.wetter(art,ruhig?3:t,blick,neb||mi(U.c.h,[255,255,255],art==="schnee"?.35+.5*U.hellTag:.35),da)}
+  else{VORN.stellen(390,844,0,0);VORN.wetter(null);topf=[];klar=[];o.bewegt?.(ruhig?3:t);if(WETTER==="r")regen(ruhig?3:t);M3.lade("bfest",topf);M3.lade("bklar",klar);M3.bild(blick,o,ruhig?3:t)}$("#richtung").textContent=RN[Math.round(blick/45)%8];return regt};
 const legende=()=>{const l=$("#legende"),b=wahl&&BILDER[wahl];W.classList.toggle("legt",!!b);if(!b)return;$("#lname").textContent=wahl;$("#lsterne").replaceChildren(...NAMEN[wahl].map((n,i)=>[b[0][i][2],n,i]).sort((x,y)=>x[0]-y[0]).map(([m,n,i])=>{const k=document.createElement("button"),p=document.createElement("i");k.type="button";p.style.width=p.style.height=Math.max(3,10.5-1.7*m).toFixed(1)+"px";k.append(p,n);k.setAttribute("aria-pressed",i===stern);k.onclick=()=>{stern=stern===i?-1:i;legende();weiter()};return k}))};
 const funde=()=>{const r=REISE.filter(n=>FUND.has(n)).length;return [FUND.size-r,r]};
 const zaehlen=()=>{const [n,r]=funde();$("#funde").textContent=`${n} von ${ANZAHL} gefunden`+(r?` · ${r} Reisefund${r>1?"e":""}`:"");$("#funde").hidden=!U||sternDunkel()<.12};
 /* Ein Sternbild auswaehlen: in die Mitte ueber der Legende, so gross, dass es ganz hineinpasst */
 const waehlen=b=>{const neu=!FUND.has(b.n);if(neu){FUND.add(b.n);merken();SICHT[b.n]=0;fuehlen("fund")}wahl=b.n;stern=-1;const f=Math.max(240,Math.min(3600,118/Math.tan(Math.min(40,b.r+.4)*G)));ruf={ri:b.mm.ri,hoch:Math.max(-5,Math.min(86,b.mm.hoch-Math.atan(100/f)/G)),f};$("#lneu").textContent=neu?REISE.includes(b.n)?`Reisefund · ${funde()[1]} von ${REISE.length}`:`Neu gefunden · ${funde()[0]} von ${ANZAHL}`:"";zaehlen();legende();weiter()};
-const loslassen=()=>{if(!wahl)return;wahl=null;stern=-1;ruf={ri:blick,hoch:Math.max(20,K.wunschNk),f:380};legende();weiter()};
+const loslassen=()=>{if(!wahl)return;wahl=null;stern=-1;ruf={ri:blick,hoch:Math.max(20,K.wunschNk),f:daheim()?DAHEIM.f:380};legende();weiter()};
 const uhrText=u=>{u=Math.round(u*60)%1440;return `${Math.floor(u/60)}:${String(u%60).padStart(2,"0")}`};
 const texte=()=>{
   reiseTexte();const nb=$("#nacht"),h=sonne(augenblick(),LAGE).hoch,heute=jetztUhr===null&&h>-9?dunkelUhr():null,spaeter=jetztUhr===null&&h>-9&&heute===null?naechsteNacht():null;nb.hidden=jetztUhr===null&&heute===null&&!spaeter;nb.textContent=jetztUhr!==null?"Jetzt":spaeter?`Nächste Nacht: ${new Date(TAG0[0],TAG0[1],TAG0[2]+Z.tag+spaeter[0]).toLocaleDateString("de-DE",{day:"numeric",month:"long"})}`:ORTE[ort].reise?`Dunkel um ${dortUhr(ort,heute??0)}`:`Heute um ${uhrText(heute??0)}`;nb.dataset.u=heute??spaeter?.[1]??"";nb.dataset.d=spaeter?.[0]??0;if(U)zaehlen()};
@@ -791,14 +800,18 @@ let lauf=0,messAb=0,bilder=0;const schritt=n=>{lauf=0;const dt=Math.min(.1,(n-le
   if(!document.hidden&&(!ruhig&&(K.offen||K.u>0)||ruhig&&(neuBauen&&K.offen||regt||ruf)))lauf=requestAnimationFrame(schritt)};
 const weiter=()=>{if(!lauf)lauf=requestAnimationFrame(schritt)},neu=()=>{neuBauen=true;texte();weiter()};
 const decken=an=>{for(const x of HANDY.children)if(x!==W)x.inert=an;HANDY.classList.toggle("umauf",an)};
+/* Blick hinauf: Neigung in Grad und Brennweite, wenn die Kamera angekommen ist */
+const DAHEIM={nk:36,f:400};
 /* Alles, was von Ort und Augenblick abhaengt */
 const einstellen=o=>{HW=o.wetter||"";HL=o.liegt??null;HW3=WET3[HW]||"k";for(const k in wetterWahl)delete wetterWahl[k];heim=o.motiv;ORTE[heim].name=o.name;eigen={lage:o.lage,richt:o.richtung};const d=new Date(o.zeit);TAG0=[d.getFullYear(),d.getMonth(),d.getDate()];zeitVon(0,d.getHours()+d.getMinutes()/60);jetztUhr=null};
-const auf=o=>{if(K.offen)return true;if(!M3){try{M3=maler(gl3)}catch(e){console.warn("3D",e)}if(!M3)return false;if(M3.langsam)guete=.55}ruhig=o.ruhig;fundeLesen();einstellen(o);HANDY.append(W);K.offen=true;void W.offsetWidth;W.classList.add("auf");decken(true);passend();heimSetzen();K.wunschF=380;bauen();if(K.u===0)blick=U.kam;K.wunschNk=32;texte();vonKnopf=document.activeElement?.matches?.(".umk");W.focus({preventScroll:true});weiter();try{history.pushState({rundum:1},"")}catch{}return true};
+const auf=o=>{if(K.offen)return;ruhig=o.ruhig;holen=o.foto||null;ohne3d=o.ohne3d;imFenster=true;fundeLesen();einstellen(o);HANDY.append(W);K.offen=true;void W.offsetWidth;W.classList.add("auf");decken(true);passend();heimSetzen();K.wunschF=DAHEIM.f;K.wunschNk=DAHEIM.nk;zurMitte=K.u===0;bauen();texte();vonKnopf=document.activeElement?.matches?.(".umk");W.focus({preventScroll:true});weiter();try{history.pushState({rundum:1},"")}catch{}};let ohne3d=null;
 /* Die Uhr der App laeuft nach Mitternacht bis 32 weiter, hier zaehlt der Kalendertag */
 const zeitVon=(tag,uhr)=>{Z.tag=tag+Math.floor(uhr/24);uhrz=uhr%24};
 const schliessen=(zur,sofort)=>{if(!K.offen)return;if(ORTE[ort].reise)heimkehren();blatt(false);K.offen=false;wahl=ruf=null;legende();W.classList.remove("auf");decken(false);if(jetztUhr!==null){zurueckstellen();neuBauen=true}texte();if(ruhig||sofort){K.u=0;sky.style.opacity=gl3.style.opacity=0}if(vonKnopf)HANDY.querySelector(".umk")?.focus({preventScroll:true});weiter();if(!zur)try{if(history.state?.rundum)history.back()}catch{}};
 addEventListener("popstate",()=>schliessen(true));addEventListener("keydown",e=>{if(e.key==="Escape"&&K.offen)W.classList.contains("waehlt")?blatt(false):wahl?loslassen():schliessen()});$("#zurueck").onclick=()=>schliessen();
-$("#nacht").onclick=e=>{if(jetztUhr===null){jetztUhr=uhrz;jetztTag=Z.tag;uhrz=+e.target.dataset.u;Z.tag+=+e.target.dataset.d}else{uhrz=jetztUhr;Z.tag=jetztTag;jetztUhr=null}neu()};
+$("#nacht").onclick=e=>{if(jetztUhr===null){jetztUhr=uhrz;jetztTag=Z.tag;uhrz=+e.target.dataset.u;Z.tag+=+e.target.dataset.d}else{uhrz=jetztUhr;Z.tag=jetztTag;jetztUhr=null}
+  /* Himmel und Motiv wechseln zusammen: erst das Foto, hoechstens zwei Sekunden lang */
+  if(!holen||!daheim())return neu();let da=false;const los=()=>{if(da)return;da=true;neu()};holen(augenblick(),los);setTimeout(los,2000)};
 document.addEventListener("visibilitychange",weiter);addEventListener("resize",()=>{if(W.isConnected){passend();weiter()}});
 const heimSetzen=()=>{ort=heim;ZONE=null;LAGE=eigen.lage;RICHTUNG=eigen.richt;wahl=ruf=null;legende()};
 /* Weltreise: gleicher Augenblick, anderer Ort */
@@ -808,26 +821,28 @@ const reiseTexte=()=>{const o=ORTE[ort];$("#reisename").textContent=o.reise?`${o
   if(!W.classList.contains("waehlt"))return;const t=augenblick();$("#ziele").replaceChildren(...[heim,...Object.keys(ORTE).filter(k=>ORTE[k].reise)].map(k=>{const q=ORTE[k],h=sonne(t,k===heim?eigen.lage:q.lage).hoch,b=document.createElement("button"),z=(n,c)=>{const e=document.createElement(n);e.textContent=c;return e},l=document.createElement("i"),m=document.createElement("span"),r=document.createElement("span");b.type="button";b.dataset.ziel=k;l.className=h>0?"tagt":h>-12?"daemm":"nachtt";m.append(z("b",q.name),z("small",q.reise||"Dein Ort"));r.append(z("b",dortUhr(k)),z("small",h>0?"Tag":h>-12?"Dämmerung":"Nacht"));b.append(l,m,r);b.setAttribute("aria-pressed",k===ort);b.onclick=()=>reisen(k);return b}))};
 const blatt=an=>{W.classList.toggle("waehlt",an);$("#reiseknopf").setAttribute("aria-expanded",an);if(an){loslassen();reiseTexte()}};
 const zurueckstellen=()=>{if(jetztUhr!==null){uhrz=jetztUhr;Z.tag=jetztTag;jetztUhr=null}};
-const heimkehren=()=>{zurueckstellen();heimSetzen();blick=blickRicht(LAGE[0]);K.wunschNk=32;K.wunschF=380;neuBauen=true;blenden()};
+const heimkehren=()=>{zurueckstellen();heimSetzen();K.wunschNk=DAHEIM.nk;K.wunschF=DAHEIM.f;zurMitte=neuBauen=true;blenden()};
 const blenden=()=>{if(ruhig)return;const b=$("#blende");b.getAnimations().forEach(a=>a.cancel());b.animate([{opacity:1},{opacity:0}],{duration:900,easing:"ease-out"})};
 /* Nimmt das Handy der Seite das 3D-Bild weg (zu wenig Speicher), schliesst das Fenster. Beim naechsten Oeffnen gibt es eine neue Flaeche. */
 const verloren=()=>{schliessen(false,true);const n=gl3.cloneNode();gl3.replaceWith(n);gl3=n;M3=null;n.addEventListener("webglcontextlost",verloren,{once:true})};gl3.addEventListener("webglcontextlost",verloren,{once:true});
-let faehrt=0;const reisen=k=>{blatt(false);if(k===ort)return;clearTimeout(faehrt);const da=()=>{if(!K.offen)return;K.u=1;if(k===heim)heimkehren();else{zurueckstellen();const o=ORTE[k];ort=k;LAGE=o.lage;ZONE=o.zone;RICHTUNG=o.blick;wahl=ruf=null;legende();blick=o.blick;K.wunschNk=o.nk;K.wunschF=380;neuBauen=true;blenden()}texte();weiter()};if(ruhig)return da();$("#blende").animate([{opacity:0},{opacity:1}],{duration:280,fill:"forwards"});faehrt=setTimeout(da,280)};
+/* Erst die Weltreise braucht 3D */
+const kann3d=()=>{if(!M3){try{M3=maler(gl3)}catch(e){console.warn("3D",e)}if(M3?.langsam){guete=.55;passend()}}return !!M3};
+let faehrt=0;const reisen=k=>{blatt(false);if(k===ort)return;if(k!==heim&&!kann3d()){ohne3d?.();return}clearTimeout(faehrt);const da=()=>{if(!K.offen)return;K.u=1;if(k===heim)heimkehren();else{zurueckstellen();const o=ORTE[k];ort=k;LAGE=o.lage;ZONE=o.zone;RICHTUNG=o.blick;wahl=ruf=null;legende();blick=o.blick;K.wunschNk=o.nk;K.wunschF=380;neuBauen=true;blenden()}texte();weiter()};if(ruhig)return da();$("#blende").animate([{opacity:0},{opacity:1}],{duration:280,fill:"forwards"});faehrt=setTimeout(da,280)};
 $("#reiseknopf").onclick=()=>blatt(!W.classList.contains("waehlt"));$("#rzu").onclick=()=>blatt(false);$("#wetter").onclick=()=>{wetterWahl[ort]=!wetterWahl[ort];neuBauen=true;texte();weiter()};
 $("#lzu").onclick=loslassen;
 /* Finger: ziehen schaut sich um, zwei Finger oder Mausrad zoomen, kurz tippen holt ein Sternbild in die Mitte. Auf der Karte oeffnet ein Tipp die Ansicht. */
 const fi=new Map();let zug=null,spreiz=0;const zoom=k=>{K.wunschF=Math.max(230,Math.min(4200,K.wunschF*k));weiter()};
 hy.addEventListener("pointerdown",e=>{if(!K.offen||e.target.closest("button,#legende,#reise"))return;fi.set(e.pointerId,[e.clientX,e.clientY]);hy.setPointerCapture(e.pointerId);if(fi.size===1)zug={x:e.clientX,y:e.clientY,ab:false};else{zug=null;const [a,b]=[...fi.values()];spreiz=Math.hypot(a[0]-b[0],a[1]-b[1])}});
 hy.addEventListener("pointermove",e=>{if(!fi.has(e.pointerId)||!K.offen)return;const v=fi.get(e.pointerId),k=K.HO/hy.clientHeight;fi.set(e.pointerId,[e.clientX,e.clientY]);if(fi.size>1){const [a,b]=[...fi.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(spreiz>0)zoom(d/spreiz);spreiz=d;return}if(!zug)return;if(!zug.ab){if(Math.hypot(e.clientX-zug.x,e.clientY-zug.y)<7)return;zug.ab=true;ruf=null}
-  const g=k/K.f/G;blick=rund(blick-(e.clientX-v[0])*g/Math.max(.3,Math.cos(K.nk*G)));K.wunschNk=Math.max(-50,Math.min(88,K.wunschNk+(e.clientY-v[1])*g));weiter()});
+  const g=k/K.f/G;blick=rund(blick-(e.clientX-v[0])*g/Math.max(.3,Math.cos(K.nk*G)));K.wunschNk=Math.max(daheim()?14:-50,Math.min(88,K.wunschNk+(e.clientY-v[1])*g));weiter()});
 const hoch=e=>{if(!fi.delete(e.pointerId))return;if(e.type==="pointerup"&&W.classList.contains("waehlt"))blatt(false);else if(e.type==="pointerup"&&zug&&!zug.ab){const r=hy.getBoundingClientRect(),k=K.HO/hy.clientHeight,b=sternTipp((e.clientX-r.left)*k-(K.BR-390)/2,(e.clientY-r.top)*k+K.OB);b?waehlen(b):loslassen()}zug=null;weiter()};hy.addEventListener("pointerup",hoch);hy.addEventListener("pointercancel",hoch);
 hy.addEventListener("wheel",e=>{if(!K.offen)return;e.preventDefault();zoom(Math.exp(-e.deltaY*.0012))},{passive:false});
 /* Die App darunter soll von Tipps hier oben nichts merken */
 for(const a of ["click","pointerdown","pointermove","pointerup","pointercancel","change","input","contextmenu"])W.addEventListener(a,e=>e.stopPropagation());
 /* Fuer startbild.ts: dieselben Orte, ein Augenblick, Kamera vorn. Der Zeichner und die Himmelsflaeche kommen von dort. */
 const l3=f=>typeof f==="string"?farbe(f):f;
-const innen={K,maler,fein:m=>!!ORTE[m]?.fein,einrichten(o,M,[BR,HO,OB],fein=false){FEINBAU=fein;M3=M;einstellen(o);heimSetzen();K.u=0;Object.assign(K,{BR,HO,OB,sx:0,sy:0});bauen();blick=U.kam;const m=ORTE[ort];kameraSetzen(m);ZT=0;const stufen=[];for(let k=0;k<(FEINBAU?8:1);k++){stumm=k>0;topf=[];klar=[];m.bewegt?.((m.moment??3)+k*.0012);stufen.push([topf,klar])}stumm=false;const bewegen=k=>{const [a,b]=stufen[k%stufen.length];M3.lade("bfest",a);M3.lade("bklar",b)};bewegen(0);
-  const so=augeS(blickS(winkel(U.S.ri,blick),U.S.hoch));return {m,kam:blick,licht:U.licht,bewegen,sonne:so&&U.S.hoch>-1?[(so[0]-195)/BR+.5,1-(so[1]-OB)/HO]:null,glut:l3(U.licht.f)}},himmel:l=>himmel(l,blick,ORTE[ort]),
+const innen={K,maler,fein:m=>!!ORTE[m]?.fein,einrichten(o,M,[BR,HO,OB],fein=false,allein=false){FEINBAU=fein;nurMotiv=allein;M3=M;einstellen(o);heimSetzen();K.u=0;Object.assign(K,{BR,HO,OB,sx:0,sy:0});bauen();blick=U.kam;const m=ORTE[ort];kameraSetzen(m);ZT=0;const stufen=[];for(let k=0;k<(FEINBAU?8:1);k++){stumm=k>0;topf=[];klar=[];m.bewegt?.((m.moment??3)+k*.0012);stufen.push([topf,klar])}stumm=false;const bewegen=k=>{const [a,b]=stufen[k%stufen.length];M3.lade("bfest",a);M3.lade("bklar",b)};bewegen(0);
+  const so=augeS(blickS(winkel(U.S.ri,blick),U.S.hoch));return {m,kam:blick,licht:U.licht,bewegen,umriss:(q=>WETTER==="n"?mi(q,nebelFarbe(),.5):q)(mi(hx(F.v),hx(F.n),.25)),sonne:so&&U.S.hoch>-1?[(so[0]-195)/BR+.5,1-(so[1]-OB)/HO]:null,glut:l3(U.licht.f)}},himmel:l=>himmel(l,blick,ORTE[ort]),
  tiefenprogramm:(M,fs)=>M.prog("#define EBENEN\n"+VS,"#define EBENEN\n"+KOPF+EBENEN+"uniform float wy,dh;"+fs),
  /* Naehe zur Kamera: vom Boden in den Alphawert von himmel, von den drei Ebenen in Rot, Gruen und Blau von nah. grenzen = [von, bis] je Ebene. Lichtschein steht
     grob und fuer sich in schein: Er ist weich und darf nichts Festes verdraengen */
@@ -843,5 +858,7 @@ return {auf,zu:sofort=>schliessen(false,sofort),innen};
 let fenster=null;
 /** Ein zweiter Zeichner für die Startseite, damit sich beide nicht in die Quere kommen. */
 export const innenleben=()=>umsehBauen(document.createElement("div")).innen;
-/** Das eine Fenster der App; `app` ist ihr Rahmen. `auf` gibt false zurück, wenn der Browser kein 3D kann. */
-export const umsehenIn=(app: HTMLElement): { auf: (o: object) => boolean; zu: (sofort?: boolean) => void } => fenster??=umsehBauen(app);
+/** Das eine Fenster der App; `app` ist ihr Rahmen. */
+/** `foto` reicht das Bild eines Motivs mit 3D-Modell zu einem Zeitpunkt her, `ohne3d` sagt, dass die Weltreise hier nicht geht. */
+export interface Aufruf { motiv: string; name: string; lage: [number, number]; richtung: number | null; wetter?: string; liegt?: boolean; zeit: number; ruhig: boolean; foto?: (zeit: number, da: (bild: HTMLCanvasElement | null) => void) => void; ohne3d: () => void }
+export const umsehenIn=(app: HTMLElement): { auf: (o: Aufruf) => void; zu: (sofort?: boolean) => void } => fenster??=umsehBauen(app);

@@ -34,5 +34,6 @@ Getränke und Ausgaben pro Abend: eine PWA aus reinen Dateien, die nach dem erst
 - Lagen nur gerundet auf eine Nachkommastelle. Promille bleibt auf dem Gerät, ist nie grün und nie zum Fahren; nie anzeigen, wann man wieder nüchtern ist.
 - Motive mit 3D-Modell rechnet die Startseite einmal als weiches Bild in fünf Lagen samt Tiefe und verschiebt sie beim Kippen nur (`lib/umsehen/startbild.ts`). In Ruhe wird nichts gezeichnet, beim Wischen auch nicht: Dann liegt je Ort ein Standbild (`<canvas>`) in der Reihe. Beides prüft ein Test. Ohne 3D steht das flache Bild da.
 - Die Oberflächen im Startbild der fünf Motive mit 3D-Modell (`umsehen/stoffe-*.webp`) sind gerechnet, nicht fotografiert: `werkzeug/stoffe.js` ändern, dann `python werkzeug/stoffe.py`. „Umsehen“ nutzt sie nicht, dort zählt die Bildrate.
+- „Umsehen“ am eigenen Ort braucht kein 3D (`umsehen/hinauf.ts`): Das Motiv steht als Bild vor dem gerechneten Himmel, rundherum Umrisse (`umrisse.ts`, reine Rechnung). Gezeichnete Motive kommen aus `ortsBild` mit `vorn`, die fünf mit 3D-Modell als Foto aus `startbild.ts`, im Voraus gerechnet, solange nichts kippt. Erst die Weltreise legt eine 3D-Fläche an. Neues Motiv: Umgebung in `RUNDUM` eintragen.
 - Lichter in den Bildern nie flackernd: jeder Wechsel dauert über eine Sekunde.
 - Fehlende Allergene heißen „Keine Angabe“, nie „keine“.

@@ -14,7 +14,7 @@ dauert ein paar Minuten.
 - **Startseite:** Jeder Ort hat ein gezeichnetes Bild aus achtzehn Motiven. Sonne, Mond, Jahreszeit und Lichter folgen Datum und Uhrzeit, mit Lage auch dem Ort. Lage und Blickrichtung legt man auf einer Karte fest,
   auf Wunsch zeigt das Bild das echte Wetter.
 - **Räumliche Bilder:** Fünf Motive kommen aus einem 3D-Modell und kippen mit dem Handy (abschaltbar; auf dem iPhone erst nach dem Einschalten).
-- **Umsehen:** Dieselben fünf rundherum in 3D, dazu neun Wahrzeichen aus aller Welt auf „Weltreise“. Wer einen Stern antippt, findet sein Sternbild.
+- **Umsehen:** Ein Tipp auf das Bild, und der Blick geht vom Motiv hinauf in den Himmel, bei jedem der achtzehn und rundherum. Wer einen Stern antippt, findet sein Sternbild. „Weltreise“ führt zu neun Wahrzeichen in 3D.
 - **Heute:** Die ganze Zeile bucht noch eins. Was man an diesem Ort oft trinkt, steht unter „Wie immer“. „Zurück“ nimmt das Letzte zurück.
 - **Karte:** Suche, Kategorien, Größen und Mischungen. An einem neuen Ort liegt eine Standardkarte mit 46 Getränken ohne Preise; den Preis fragt die App beim ersten Mal.
   Ohne Ort gilt ein Preis nur für diesen Tag.
@@ -51,7 +51,7 @@ gespeicherten Sicherungsdateien steht es weiter. Ausführlich in der App unter
 web/src/lib/kern/   Rechnungen ohne Oberfläche: Karte, Zahlen, Zeit, Promille, Himmel
 web/src/lib/daten/  Gerätespeicher (IndexedDB), Zustand, Aktionen, Einstellungen, Updates
 web/src/lib/bild/   die gezeichneten Motive der Startseite
-web/src/lib/umsehen/  3D: die räumlichen Bilder der Startseite, „Umsehen“ und die Sternbilder, nur bei Bedarf geladen
+web/src/lib/umsehen/  3D: die räumlichen Bilder der Startseite, „Umsehen“ mit Umrissen, Sternbildern und Weltreise, nur bei Bedarf geladen
 web/src/lib/ui/     Bausteine: Blatt, Zeile, Halten, Symbole …
 web/src/seiten/     die Seiten, CSS jeweils im <style> der Datei; Farben und Grundformen in web/src/stil/
 web/src/dienstarbeiter.js   Service Worker (der Bau setzt die Dateiliste ein)
