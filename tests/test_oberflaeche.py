@@ -1270,6 +1270,24 @@ def test_oberflaechen_kommen_nur_fuers_pub_und_duerfen_fehlen(adresse, browser):
         umfeld.close()
 
 
+def test_randlicht_laeuft_beim_buchen_um_die_kachel(adresse, handy):
+    """Das Licht wandert, statt nur vom Anfang ans Ende zu springen. Chrome ab 159 rechnet Zwischenschritte nur mit Einheit."""
+    page = handy.new_page()
+    losgehen(page, adresse.url)
+    zum_preis(page, HELLES, "4,20")
+    expect(kachel(page)).to_contain_text("4,20 €")
+    expect(page.locator(".kachel.lichtrand")).to_have_count(0)
+    # Buchen und die Bewegung an festen Stellen anhalten, damit das Tempo des Rechners keine Rolle spielt
+    ziel, orte = page.evaluate("""async name => {
+        [...document.querySelectorAll('button')].find(b => b.ariaLabel === name || b.textContent.trim() === name).click();
+        const kopf = [...document.querySelectorAll('.ring rect')].at(-1);
+        for (let k = 0; k < 200 && !kopf.getAnimations().length; k++) await new Promise(r => setTimeout(r, 1));
+        const lauf = kopf.getAnimations()[0]; lauf.pause();
+        return [lauf.effect.getKeyframes().at(-1).strokeDashoffset, [160, 320, 480].map(t => { lauf.currentTime = t; return getComputedStyle(kopf).strokeDashoffset; })]; }""", HELLES)
+    assert ziel == "-96px"      # ohne Einheit steht hier calc(-96px); das Chrome der Tests ist älter und spränge selbst dann nicht
+    assert [o.endswith("px") and round(float(o[:-2])) for o in orte] == [-21, -46, -71]
+
+
 def test_startseite_ohne_3d_zeigt_das_flache_bild(adresse, handy):
     handy.add_init_script("""(() => { const alt = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function (art, ...r) { return /webgl/.test(art) ? null : alt.call(this, art, ...r); }; })()""")

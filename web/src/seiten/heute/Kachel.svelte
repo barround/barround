@@ -98,18 +98,19 @@
   .wz :global(i) { position: absolute; left: 50%; top: .24em; font-style: normal; opacity: 0; will-change: transform, opacity; }
   .wz :global(i)::before { content: attr(data-z); }
 
-  /* Randlicht: ein Komet auf dem echten Umriss. Der Schweif sind Striche übereinander, die am Kopf bündig enden. */
+  /* Randlicht: ein Komet auf dem echten Umriss. Der Schweif sind Striche übereinander, die am Kopf bündig enden.
+     Immer mit px: Ohne Einheit rechnet Chrome seit Fassung 159 keine Zwischenschritte mehr, das Licht stünde still. */
   .ring { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; opacity: 0; }
   .ring rect { x: 1.5px; y: 1.5px; width: calc(100% - 3px); height: calc(100% - 3px); rx: 30.5px; fill: none; stroke-width: 3; stroke-linecap: round; stroke: var(--kante);
-    stroke-dasharray: var(--l) calc(100 - var(--l)); stroke-dashoffset: var(--l); }
-  .ring rect:nth-child(1) { --l: 34; opacity: .1; }
-  .ring rect:nth-child(2) { --l: 24; opacity: .2; }
-  .ring rect:nth-child(3) { --l: 15; opacity: .38; }
-  .ring rect:nth-child(4) { --l: 8; opacity: .64; }
-  .ring rect:nth-child(5) { --l: 4; stroke: var(--kante-hell); }
+    stroke-dasharray: var(--l) calc(100px - var(--l)); stroke-dashoffset: var(--l); }
+  .ring rect:nth-child(1) { --l: 34px; opacity: .1; }
+  .ring rect:nth-child(2) { --l: 24px; opacity: .2; }
+  .ring rect:nth-child(3) { --l: 15px; opacity: .38; }
+  .ring rect:nth-child(4) { --l: 8px; opacity: .64; }
+  .ring rect:nth-child(5) { --l: 4px; stroke: var(--kante-hell); }
   .kachel:global(.lichtrand) .ring { animation: auf-ab .64s linear; }
   .kachel:global(.lichtrand) .ring rect { animation: herum .64s linear; }
   .kachel:global(.rueck) .ring, .kachel:global(.rueck) .ring rect { animation-direction: reverse; }
   @keyframes auf-ab { 0%, 100% { opacity: 0; } 12%, 88% { opacity: 1; } }
-  @keyframes herum { to { stroke-dashoffset: calc(var(--l) - 100); } }
+  @keyframes herum { to { stroke-dashoffset: calc(var(--l) - 100px); } }
 </style>
