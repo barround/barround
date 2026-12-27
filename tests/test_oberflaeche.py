@@ -505,7 +505,7 @@ def test_sicherung_bringt_alles_auf_ein_neues_handy(adresse, handy, browser):
     fehler: list[str] = []
     ctx.on("weberror", lambda e: fehler.append(str(e.error)))
     neu = ctx.new_page()
-    neu.clock.install(time=ABENDS)
+    neu.clock.install(time="2026-11-27T21:10:00")     # später als das alte: Sonst entscheidet das Tempo des Rechners, welcher Stand der neuere ist
     neu.goto(adresse.url)
     expect(knopf(neu, "Sicherung einlesen")).to_be_visible()
     einlesen(neu, "hallo")
@@ -932,6 +932,20 @@ def test_die_karte_selbst_ist_das_formular(adresse, handy):
     expect(knopf(page, "Federweißer 0,5 l")).to_contain_text("5,00 €")
 
 
+def test_ein_neues_blatt_ueberlebt_das_schliessen_des_alten(adresse, handy):
+    """Der Browser meldet das Schließen verspätet. Ist bis dahin schon das nächste Blatt offen, darf die Meldung es nicht mitnehmen."""
+    page = handy.new_page()
+    page.goto(adresse.url)
+    einlesen(page, "hallo")
+    blatt = page.get_by_role("dialog")
+    expect(blatt.get_by_text("Das ist keine Sicherung dieser App.")).to_be_visible()
+    blatt.evaluate("(d) => { d.dispatchEvent(new Event('close')); }")
+    page.wait_for_timeout(200)
+    expect(blatt.get_by_text("Das ist keine Sicherung dieser App.")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(blatt).to_have_count(0)
+
+
 def test_karte_weitergeben_und_wieder_einlesen(adresse, handy):
     """Eine Karte geht als Datei hinaus, kommt geändert zurück und nimmt eigene Änderungen nicht weg."""
     page = handy.new_page()
@@ -956,7 +970,7 @@ def test_karte_weitergeben_und_wieder_einlesen(adresse, handy):
     knopf(page, "Fertig").click()
 
     datei(text)
-    knopf(page, "Neuer Ort").last.click()            # vorgewählt ist der Ort mit demselben Namen
+    page.get_by_role("dialog").get_by_role("button", name="Neuer Ort", exact=True).click()            # vorgewählt ist der Ort mit demselben Namen
     page.get_by_label("Name").fill("Zur Laterne")
     knopf(page, "Übernehmen").click()
     expect(page.get_by_role("heading", name="Zur Laterne")).to_be_visible()

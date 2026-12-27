@@ -11,10 +11,12 @@
     if (offen && !dialog.open) dialog.showModal();
     if (!offen && dialog.open) dialog.close();
   });
+  // Der Browser meldet das Schließen verspätet: Ist bis dahin schon das nächste Blatt offen, gilt die Meldung nicht mehr
+  const geschlossen = (e: Event & { currentTarget: HTMLDialogElement }) => { if (!e.currentTarget.open) offen = false; };
   const zu = () => { if (!zurueck?.()) offen = false; };
 </script>
 
-<dialog bind:this={dialog} onclose={() => (offen = false)} oncancel={(e) => { e.preventDefault(); zu(); }}
+<dialog bind:this={dialog} onclose={geschlossen} oncancel={(e) => { e.preventDefault(); zu(); }}
   onclick={(e) => { if (e.target === dialog) zu(); }} aria-label={titel}>
   {#if offen}
     <div class="innen"><h3>{titel}</h3>{@render children()}</div>

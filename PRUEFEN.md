@@ -39,6 +39,9 @@ Browser-Tests übersprungen.
 - **Bewegte Seiten mit `emulate_media(reduced_motion="reduce")` prüfen**, wo es nicht um die Bewegung geht. Ohne Grafikkarte dauert die Kamerafahrt in 3D sehr lange, und keine Messung dort
   sagt etwas über die Bildrate am Handy.
 - **Zwei Handys sind zwei Browser-Kontexte;** verglichen wird der Speicher Zeile für Zeile (`tabellen`), nicht nur, was zu sehen ist.
+- **Zwei Handys nie mit derselben gestellten Uhrzeit starten:** Wo die zuletzt geänderte Fassung gilt, entscheidet sonst das Tempo des Rechners.
+- **Was nur auf GitHub rot wird, lokal auf einem Kern wiederholen** (`taskset -c 0 pytest -n 2`). Ein wackliger Test kann auf einen echten Fehler zeigen; so fiel auf, dass sich ein Blatt gleich
+  wieder schließen konnte.
 - **Das Teilen-Menü gibt es im Testbrowser nicht**, es ist nachgebaut (`TEILEN`) und lehnt wie das echte ab, was nicht direkt auf ein Tippen folgt.
 - **Kurze Wörter nie in Verschlüsseltem suchen**, sie kommen dort durch Zufall vor. Lange nehmen und in der offenen Datei gegenprüfen.
 - **Mit gestellter Uhr nie in der Seite messen:** `performance.now` steht dann still, also von außen messen.
