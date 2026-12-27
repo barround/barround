@@ -42,6 +42,8 @@ Browser-Tests übersprungen.
 - **Zwei Handys nie mit derselben gestellten Uhrzeit starten:** Wo die zuletzt geänderte Fassung gilt, entscheidet sonst das Tempo des Rechners.
 - **Was nur auf GitHub rot wird, lokal auf einem Kern wiederholen** (`taskset -c 0 pytest -n 2`). Ein wackliger Test kann auf einen echten Fehler zeigen; so fiel auf, dass sich ein Blatt gleich
   wieder schließen konnte.
+- **Nach Änderungen am Bild der Startseite vor dem Hochladen mit wenigen Kernen prüfen** (`taskset -c 0-3 pytest -n 4`). GitHub hat keine Grafikkarte; auf einem schnellen Rechner fällt nicht auf,
+  dass die Seite dort sekundenlang stillsteht.
 - **Das Teilen-Menü gibt es im Testbrowser nicht**, es ist nachgebaut (`TEILEN`) und lehnt wie das echte ab, was nicht direkt auf ein Tippen folgt.
 - **Kurze Wörter nie in Verschlüsseltem suchen**, sie kommen dort durch Zufall vor. Lange nehmen und in der offenen Datei gegenprüfen.
 - **Mit gestellter Uhr nie in der Seite messen:** `performance.now` steht dann still, also von außen messen.

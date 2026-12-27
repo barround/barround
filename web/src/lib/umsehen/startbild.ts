@@ -16,8 +16,9 @@ interface Ziel { f: WebGLFramebuffer; t: WebGLTexture; z: WebGLRenderbuffer | nu
 interface Bild { schl: string; lagen: Ziel[]; himmel: Ziel; nah: Ziel; grob: Ziel; licht: Ziel; seit: number; ton: number; luecke: number }
 interface Platz { m: Motiv; jetzt: Bild | null; davor: Bild | null }
 
-/** Auf langsamen Handys ist nach `GEDULD` Millisekunden Schluss, dann mit etwas weniger Weichheit. */
-const AUFNAHMEN = 16, FEINE = 32, GEDULD = 1500, BLENDE = 0.055, SONNE = 1.1, RAND = 34, NAH = 4;
+/** Auf langsamen Handys ist nach `GEDULD` Millisekunden Schluss, dann mit etwas weniger Weichheit. Dauert eine Aufnahme länger als `LANGSAM`, bleibt es bei
+ * wenigen mit weniger Bildpunkten, und die Nachbarorte kommen erst beim Hinblättern dran. */
+const LANGSAM = 400, AUFNAHMEN = 16, FEINE = 32, GEDULD = 1500, BLENDE = 0.055, SONNE = 1.1, RAND = 34, NAH = 4;
 /** Nähe = Entfernung zum Haus durch Entfernung zum Ding. In welchem Bereich sie je Lage gespeichert wird. */
 const GRENZEN = [[0, 1.4], [0.6, 1.5], [0.6, 4]];
 /** Wie weit die Kamera beim Kippen höchstens zur Seite und nach oben geht, in Metern. */
@@ -151,6 +152,9 @@ function bauen() {
   // ---------------------------------------------------------------- Rechnen (der Zeichner selbst ist ohne Typen)
 
   let mass = { b: 0, h: 0, q: 1 }, werk: { szene: Ziel; halb: Ziel; summen: Ziel[]; ganz: Ziel; l1: Ziel; l2: Ziel } | null = null;
+  // Ohne Grafikkarte zeichnet der Prozessor; das steht im Namen und muss nicht erst gemessen werden
+  const karte = g.getExtension("WEBGL_debug_renderer_info");
+  let tempo = karte && /swiftshader|llvmpipe|software|basic render/i.test(g.getParameter(karte.UNMASKED_RENDERER_WEBGL)) ? 1000 : 0;
   const plaetze = new Map<string, Platz>();
   let reihenfolge: (string | null)[] = [], stelle = 0, rolle = 0, arbeit: (() => boolean) | null = null, halbfertig: Ziel[] = [];
   const abbrechen = () => { arbeit = null; halbfertig.forEach(weg); halbfertig = []; };
@@ -166,10 +170,15 @@ function bauen() {
     abbrechen();
   }
 
-  /** Rechnet ein Motiv, je Aufruf eine Aufnahme, damit nichts stockt. Gibt false zurück, wenn es fertig ist. */
+  /** Wartet, bis die Grafikkarte wirklich fertig ist, und sagt, wie spät es dann ist. Bremst, darum nur zum Messen. */
+  const uhr = () => { g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); return performance.now(); };
+
+  /** Rechnet ein Motiv, je Aufruf eine Aufnahme, damit nichts stockt; am Anfang und auf langsamen Geräten in noch kleineren Schritten. Gibt false zurück,
+   * wenn es fertig ist. */
   function rechner(p: Platz): () => boolean {
     const schl = schluessel(p.m), s = Math.max(mass.b / 390, mass.h / 844), BR = mass.b / s + 2 * RAND, HO = mass.h / s + 2 * RAND, OB = 918 - mass.h / s - RAND;
-    const B = Math.round(BR * s * mass.q), H = Math.round(HO * s * mass.q);
+    const q = tempo > LANGSAM ? Math.max(0.7, mass.q / 2) : mass.q, B = Math.round(BR * s * q), H = Math.round(HO * s * q);
+    if (werk && werk.szene.b !== B) werkWeg();
     let vorab: Bild | null = null;
     /** Vom Negativ zum Bild: Leuchten um helle Lampen, dann jede Lage fertig machen. */
     const abziehen = (nach: Ziel[], w: NonNullable<typeof werk>) => {
@@ -183,7 +192,8 @@ function bauen() {
     const leer = () => [...[0, 1, 2, 3].map(() => ziel(B, H)), ziel(B >> 1, H >> 1)];
     const fein = stoffe === "da" && innen.fein(p.m.motiv), viele = fein ? FEINE : AUFNAHMEN, geduld = fein ? 2 * GEDULD : GEDULD;
     let strahlen = 0, n = 0, seit = 0, szene: { m: { d: number; haus: number[] }; kam: number; licht: { o: { ri: number; hoch: number }; himmel?: number[] }; bewegen: (k: number) => void; sonne: number[] | null; glut: number[] }, himmel: Ziel, nah: Ziel, felder: Ziel, scharf = 1, ort: number[], sonne: { ri: number; hoch: number }, w: NonNullable<typeof werk>;
-    return () => {
+    function* schritte(): Generator<void, void> {
+     for (;;) {
       if (n === 0) {
         seit = performance.now();
         w = werk ??= { szene: ziel(B, H, { tief: true }), halb: ziel(B >> 1, H >> 1, { tief: true }), summen: [0, 0, 0, 0, 1].map((x) => ziel(B >> x, H >> x, { art: kannHalb ? halb!.HALF_FLOAT_OES : g.UNSIGNED_BYTE })), ganz: ziel(B, H), l1: ziel(B >> 2, H >> 2), l2: ziel(B >> 2, H >> 2) };
@@ -206,10 +216,11 @@ function bauen() {
         g.disable(g.BLEND);
         fuellen(summe, himmel, { a: t.t }, { k: 1 });
         innen.tiefeMalen(M, tiefe, szene.kam, himmel, roh, schein, szene.m, GRENZEN);
-        fuellen(saum, nah, { a: roh.t }, { g: [B, H], s: (K.f * BLENDE * s * mass.q) / scharf, fs: scharf / szene.m.d });
+        fuellen(saum, nah, { a: roh.t }, { g: [B, H], s: (K.f * BLENDE * s * q) / scharf, fs: scharf / szene.m.d });
         fuellen(grob, felder, { a: nah.t, l: schein.t }, { g: [B, H], kl: [felder.b, felder.h] });
         [t, roh, schein].forEach(weg);
         for (const z of w.summen) { g.bindFramebuffer(g.FRAMEBUFFER, z.f); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); }
+        yield;
       }
       // Punkte auf einer Sonnenblumenspirale füllen die Blende gleichmäßig
       const r = Math.sqrt((n + 0.5) / viele), a = n * 2.39996, x = Math.cos(a) * r, y = Math.sin(a) * r, k = (szene.kam * Math.PI) / 180, ax = x * BLENDE, ay = y * BLENDE;
@@ -223,36 +234,44 @@ function bauen() {
       if (n) szene.bewegen(Math.floor(umgekehrt(n) * 8));
       M.lichtNeu();
       n++;
-      ["boden", 0, 1, 2, "licht"].forEach((teil, i) => {
+      for (const [i, teil] of ["boden", 0, 1, 2, "licht"].entries()) {
+        // Gemessen wird einmal, am Boden der zweiten Aufnahme: In der ersten steckt noch das Einrichten. Er macht gut ein Drittel aus
+        const vor = n === 2 && !i && !tempo ? uhr() : 0;
         const film = i < 4 ? w.szene : w.halb;
         M.bild(szene.kam, szene.m, 3, film, teil);
         g.enable(g.BLEND);
         if (kannHalb) g.blendFunc(g.ONE, g.ONE); else { g.blendColor(0, 0, 0, 1 / n); g.blendFunc(g.CONSTANT_ALPHA, g.ONE_MINUS_CONSTANT_ALPHA); }
         fuellen(summe, w.summen[i], { a: film.t }, { k: 1 });
         g.disable(g.BLEND);
-      });
+        if (vor) tempo = (uhr() - vor) * 2.5;
+        if (i < 4 && (n === 1 || tempo > LANGSAM)) yield;
+      }
       const bild = (schl: string, lagen: Ziel[]): Bild => { halbfertig = []; return { schl, lagen: lagen.slice(0, 4), licht: lagen[4], himmel, nah, grob: felder, seit: performance.now(), ton: fein ? 1 : 0, luecke: szene.m.haus[4] ?? 0.4 }; };
       // Beim ersten Mal steht schon die erste Aufnahme da, sie wird danach nur noch weicher
       if (n === 1 && !p.jetzt) {
         p.jetzt = vorab = bild("", leer());
         abziehen([...vorab.lagen, vorab.licht], w);
         fertig(p.m.id);
-        return true;
+        yield;
+        continue;
       }
-      if (n < viele && (n < 4 || performance.now() - seit < geduld)) return true;
+      if (n < (tempo ? Math.min(viele, Math.max(2, geduld / tempo)) : viele) && (n < 4 || performance.now() - seit < geduld)) { yield; continue; }
       K.ort = ort; K.sx = K.sy = 0; szene.licht.o = sonne;
-      if (vorab) { abziehen([...vorab.lagen, vorab.licht], w); vorab.schl = schl; return false; }
+      if (vorab) { abziehen([...vorab.lagen, vorab.licht], w); vorab.schl = schl; return; }
       const lagen = leer();
       abziehen(lagen, w);
       bildWeg(p.davor);
       p.davor = p.jetzt; p.jetzt = bild(schl, lagen);
       fertig(p.m.id);
-      return false;
-    };
+      return;
+     }
+    }
+    const lauf = schritte();
+    return () => !lauf.next().done;
   }
   /** Erst der Ort, den man sieht, dann seine Nachbarn; weiter weg liegt nichts im Speicher. */
   function naechste(): Platz | null {
-    for (const d of [0, 1, -1]) { const id = reihenfolge[stelle + d], p = id ? plaetze.get(id) : null; if (p && p.jetzt?.schl !== schluessel(p.m)) return p; }
+    for (const d of tempo > LANGSAM ? [0] : [0, 1, -1]) { const id = reihenfolge[stelle + d], p = id ? plaetze.get(id) : null; if (p && p.jetzt?.schl !== schluessel(p.m)) return p; }
     return null;
   }
 
