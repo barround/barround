@@ -1,0 +1,15 @@
+# Prüft die Python-Tests: unbenutzte oder fehlende Namen, offensichtliche Fehler, Formatkram.
+line-length = 130
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "W", "C4", "B006", "B018", "B904"]
+ignore = [
+  "E501",    # zu lange Zeilen: die Länge oben reicht als Richtwert
+  "E741",    # einzelne Buchstaben als Namen sind hier manchmal die klarste Variante
+  "E731",    # kurze Lambda-Helfer sind hier Absicht
+  "E702",    # zwei kurze Anweisungen in einer Zeile sind hier Absicht
+]
+
+[lint.per-file-ignores]
+"tests/*" = ["B011"]

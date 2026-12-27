@@ -1,0 +1,13 @@
+data/
+.env
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+Thumbs.db
+.pytest_cache/
+.ruff_cache/
+
+# Nur auf diesem Rechner: Prüfumgebung und Notizen
+.lokal/
+CLAUDE.local.md

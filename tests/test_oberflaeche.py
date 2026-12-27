@@ -1,0 +1,1236 @@
+"""Die App im Browser, so wie sie von GitHub Pages kommt: fertige Dateien, kein Server dahinter. Vom ersten Start
+über einen Abend im Flugmodus bis „Alles löschen“. Braucht die gebaute App (web/dist, `npm run build`)."""
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from playwright.sync_api import Page, expect, sync_playwright
+
+from conftest import PFAD, REPO, WEB_DIST
+
+pytestmark = pytest.mark.skipif(not (WEB_DIST / "index.html").exists(), reason="web/dist fehlt – erst npm run build")
+
+HANDY = {"viewport": {"width": 390, "height": 844}, "locale": "de-DE", "timezone_id": "Europe/Berlin"}
+ABENDS = "2026-11-27T21:00:00"
+HELLES = "Helles vom Fass 0,5 l buchen"
+NODE = os.environ.get("NODE") or shutil.which("node")
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        yield b
+        b.close()
+
+
+@pytest.fixture
+def handy(browser):
+    """Ein frisches Handy. Jeder Fehler im Code der App lässt den Test scheitern, auch wenn man ihn nicht sieht."""
+    ctx = browser.new_context(**HANDY)
+    ctx.set_default_timeout(12_000)              # ein roter Test soll nicht lange warten
+    fehler: list[str] = []
+    ctx.on("weberror", lambda e: fehler.append(str(e.error)))
+    yield ctx
+    ctx.close()
+    assert fehler == []
+
+
+def knopf(page: Page, name: str):
+    return page.get_by_role("button", name=name, exact=True)
+
+
+def losgehen(page: Page, url: str, ort: str | None = "Zum Anker", uhr: str | None = None) -> None:
+    if uhr:
+        page.clock.install(time=uhr)
+    page.goto(url)
+    knopf(page, "Los geht’s").click()
+    if ort is None:
+        knopf(page, "Ohne Ort buchen").click()
+    else:
+        knopf(page, "Ort anlegen").click()
+        page.get_by_label("Name").fill(ort)
+        knopf(page, "Hier starten").click()
+    expect(kachel(page)).to_be_visible()
+
+
+def neuer_ort(page: Page, name: str) -> None:
+    knopf(page, "Neuer Ort").last.click()
+    page.get_by_label("Name").fill(name)
+    knopf(page, "Hier starten").click()
+
+
+def kachel(page: Page):
+    return page.locator(".kachel")
+
+
+def zum_preis(page: Page, zeile: str, preis: str) -> None:
+    """Das erste Mal: Die App fragt nach dem Preis."""
+    knopf(page, zeile).click()
+    page.get_by_label("Preis in €").fill(preis)
+    knopf(page, "Merken und buchen").click()
+
+
+def preisfeld(page: Page, was: str):
+    return page.get_by_label(f"{was}, Preis in Euro", exact=True)
+
+
+def seite(page: Page, url: str, weg: str) -> None:
+    page.goto(f"{url}/#/{weg}")
+
+
+def halten(page: Page, name: str) -> None:
+    """Eine gute Sekunde gedrückt halten."""
+    k = knopf(page, f"{name}: gedrückt halten")
+    k.scroll_into_view_if_needed()
+    k.hover()
+    page.mouse.down()
+    page.wait_for_timeout(1300)
+    page.mouse.up()
+
+
+def abgelegt(page: Page) -> dict:
+    """Alles, was die App auf dem Gerät liegen hat. Öffnet die Datenbank nur, wenn es sie gibt."""
+    return page.evaluate("""async () => {
+        const aus = { einstellungen: { ...localStorage }, tabellen: {}, ablagen: await caches.keys(),
+                      dienst: (await navigator.serviceWorker.getRegistrations()).length };
+        for (const { name } of await indexedDB.databases()) {
+            const d = await new Promise((ok, f) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); r.onerror = f; });
+            for (const t of d.objectStoreNames)
+                aus.tabellen[t] = await new Promise((ok) => { d.transaction(t).objectStore(t).getAll().onsuccess = (e) => ok(e.target.result); });
+            d.close();
+        }
+        return aus; }""")
+
+
+def offline_bereit(page: Page) -> None:
+    """Warten, bis der Service Worker aktiv ist und die App abgelegt hat. Ob er die gerade offene Seite schon steuert, zählt
+    nicht: Der nächste Aufruf geht auf jeden Fall über ihn. Abgefragt wird von außen (`evaluate`): `wait_for_function`
+    bräuchte `eval` in der Seite, und das verbieten die Inhaltsregeln zu Recht."""
+    for _ in range(150):
+        if page.evaluate("async () => (await navigator.serviceWorker?.getRegistration())?.active?.state === 'activated'"
+                         " && (await caches.keys()).some(n => n.startsWith('bar-tracker-'))"):
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError("Die App liegt nach 15 s nicht offline bereit")
+
+
+# ------------------------------------------------------------------ Start und Netz
+
+def test_hereinschauen_legt_nichts_ab(adresse, handy):
+    page = handy.new_page()
+    page.goto(adresse.url)
+    expect(knopf(page, "Los geht’s")).to_be_visible()
+    page.wait_for_timeout(500)
+    assert abgelegt(page) == {"einstellungen": {}, "tabellen": {}, "ablagen": [], "dienst": 0}
+    # Gegenprobe: Nach „Los geht's“ sieht dieselbe Abfrage etwas
+    losgehen(page, adresse.url)
+    offline_bereit(page)
+    da = abgelegt(page)
+    assert set(da["tabellen"]) == {"orte", "karten", "abende", "buchungen"} and da["dienst"] == 1
+    assert [o["name"] for o in da["tabellen"]["orte"]] == ["Zum Anker"]
+
+
+def test_ein_ganzer_abend_im_flugmodus(adresse, handy, browser):
+    page = handy.new_page()
+    losgehen(page, adresse.url)
+    offline_bereit(page)
+    handy.set_offline(True)
+    page.reload()                                   # startet ohne Netz
+    knopf(page, "Hier starten").click()
+
+    zum_preis(page, HELLES, "4,20")
+    knopf(page, HELLES).click()
+    expect(kachel(page)).to_contain_text("8,40 €")
+    expect(kachel(page)).to_contain_text("2 Getränke")
+    knopf(page, "Zurück").click()
+    expect(kachel(page)).to_contain_text("4,20 €")
+    knopf(page, "Karte").click()
+    knopf(page, "Schnaps").click()
+    zum_preis(page, "Kräuterschnaps 2 cl", "2,50")
+    knopf(page, "Für …").click()
+    page.get_by_label("Für wen?").fill("Bea")
+    knopf(page, "Übernehmen").click()
+    expect(kachel(page)).to_contain_text("6,70 €")
+    expect(kachel(page)).to_contain_text("1 Getränk ")
+    page.reload()                                   # mitten im Abend zu und wieder auf
+    expect(kachel(page)).to_contain_text("6,70 €")
+
+    knopf(page, "Zahlen").click()
+    page.get_by_role("button", name=re.compile("^auf 7,50")).click()
+    knopf(page, "Abend beenden").click()
+    expect(page.get_by_role("heading", name="Gute Nacht")).to_be_visible()
+    page.get_by_label("Notiz").fill("mit Bea")
+    knopf(page, "Fertig").click()
+    knopf(page, "Alle Abende").click()
+    expect(page.get_by_role("button", name=re.compile("Heute.*mit Bea.*7,50 €"))).to_be_visible()
+    page.reload()
+    expect(page.get_by_role("button", name=re.compile("Heute.*mit Bea.*7,50 €"))).to_be_visible()
+
+    # Auch die Sicherung braucht kein Netz, weder hier noch auf dem zweiten Handy
+    page.goto(adresse.url + "/#/mehr/daten")
+    text = sicherung_ablegen(page, "anker2026")
+    ctx = browser.new_context(**HANDY)
+    neu = ctx.new_page()
+    neu.goto(adresse.url)
+    expect(knopf(neu, "Sicherung einlesen")).to_be_visible()
+    ctx.set_offline(True)
+    einlesen(neu, text)
+    neu.get_by_role("dialog").get_by_label("Passwort").fill("anker2026")
+    knopf(neu, "Öffnen").click()
+    knopf(neu, "Übernehmen").click()
+    expect(neu.get_by_text("1 Abend übernommen")).to_be_visible()
+    assert tabellen(neu) == tabellen(page) and len(tabellen(neu)["buchungen"]) == 2
+    ctx.close()
+
+
+def test_es_gehen_keine_daten_hinaus(adresse, handy):
+    """Ein Abend mit Netz: Die App holt nur ihre eigenen Dateien. Nichts wird gesendet, nichts steht in einer Adresse."""
+    anfragen = []
+    handy.on("request", lambda r: anfragen.append((r.method, r.url, r.post_data)))
+    page = handy.new_page()
+    losgehen(page, adresse.url, "Geheimer Ort")
+    zum_preis(page, HELLES, "4,20")
+    seite(page, adresse.url, "mehr/budget")
+    page.get_by_text("Promille schätzen").click()
+    page.get_by_label("Gewicht in kg").fill("83")
+    page.get_by_label("Je Tag").fill("30")
+    seite(page, adresse.url, "zahlen")
+    knopf(page, "Abend beenden").click()
+    offline_bereit(page)
+    seite(page, adresse.url, "mehr/info")
+    knopf(page, "Suchen").click()
+    page.wait_for_timeout(500)
+
+    dateien = {f"{PFAD}/{d.relative_to(WEB_DIST).as_posix()}" for d in WEB_DIST.rglob("*") if d.is_file()} | {PFAD, PFAD + "/"}
+    assert len(anfragen) > 3 and len(adresse.anfragen) > 3
+    for methode, url, inhalt in anfragen:
+        assert (methode, inhalt) == ("GET", None) and url.startswith((adresse.url, "blob:", "data:")), url
+    # Was wirklich ankam, sieht der Dateiserver – auch das, was der Service Worker holt
+    assert {m for m, _ in adresse.anfragen} == {"GET"}
+    assert {p for _, p in adresse.anfragen} <= dateien
+
+
+def test_die_inhaltsregeln_sperren_fremde_adressen(adresse, handy):
+    page = handy.new_page()
+    page.goto(adresse.url)
+    versuch = "(u) => fetch(u).then(() => 'ging', () => 'gesperrt')"
+    assert page.evaluate(versuch, "icon.svg") == "ging"
+    # Derselbe Rechner unter anderem Namen: erreichbar, aber nicht die eigene Adresse
+    assert page.evaluate(versuch, adresse.url.replace("127.0.0.1", "localhost") + "/icon.svg") == "gesperrt"
+
+
+def test_lizenzen_stehen_in_der_app(adresse, handy):
+    """Die MIT-Lizenz verlangt, dass ihr ganzer Text mit ausgeliefert wird. Der eigene Lizenztext liegt vollständig im Projekt."""
+    page = handy.new_page()
+    losgehen(page, adresse.url)
+    seite(page, adresse.url, "mehr/info")
+    knopf(page, "Lizenzen").click()
+    expect(page.get_by_text("AGPL-3.0, ohne Gewähr")).to_be_visible()
+    text = page.locator(".lizenz").inner_text()
+    assert text.startswith("Copyright (c)") and "Svelte Contributors" in text
+    assert "Permission is hereby granted" in text and "THE SOFTWARE IS PROVIDED" in text
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    eigene = (REPO / "LICENSE").read_text(encoding="utf-8")
+    assert "GNU AFFERO GENERAL PUBLIC LICENSE" in eigene and "END OF TERMS AND CONDITIONS" in eigene
+
+
+def test_neue_fassung_sagt_was_neu_ist(adresse, handy):
+    """Eine neue Fassung lädt sich im Hintergrund, zeigt, was sie bringt, und wechselt erst nach dem Tippen."""
+    page = handy.new_page()
+    losgehen(page, adresse.url)
+    zum_preis(page, HELLES, "4,20")
+    offline_bereit(page)
+    page.reload()                                            # ab jetzt kommt die App vom Gerät
+    vorher = page.evaluate("async () => await caches.keys()")
+    arbeiter = (WEB_DIST / "sw.js").read_text(encoding="utf-8")
+    alte = re.search(r'const FASSUNG = "(\w+)"', arbeiter).group(1)
+    bisher = json.loads((WEB_DIST / "aenderungen.json").read_text(encoding="utf-8"))
+    adresse.ersetzt |= {"sw.js": arbeiter.replace(alte, "neuefassung"), "aenderungen.json": json.dumps(["Zettel lassen sich teilen", *bisher])}
+    seite(page, adresse.url, "mehr/info")
+    knopf(page, "Suchen").click()
+    expect(page.get_by_text("Neue Fassung ist da")).to_be_visible()
+    expect(page.locator(".neu")).to_have_text("Zettel lassen sich teilen")
+    assert "bar-tracker-" + alte in vorher and len(page.evaluate("async () => await caches.keys()")) == 2
+    page.get_by_role("button", name=re.compile("^Neue Fassung ist da")).click()
+    expect(page.get_by_text("Neue Fassung ist da")).to_have_count(0)
+    for _ in range(50):
+        if (da := page.evaluate("async () => await caches.keys()")) == ["bar-tracker-neuefassung"]:
+            break
+        page.wait_for_timeout(100)
+    assert da == ["bar-tracker-neuefassung"] and len(tabellen(page)["buchungen"]) == 1
+
+
+# ------------------------------------------------------------------ Abfrage vor dem ersten Start
+
+def mit_satz(satz: str, ordner: Path) -> dict[str, str]:
+    """Genau das, was beim Veröffentlichen läuft, in einer Kopie der gebauten App."""
+    shutil.copytree(WEB_DIST, ordner / "dist")
+    aus = subprocess.run([NODE, str(REPO / "web" / "skripte" / "zugang.ts")], cwd=ordner, env={**os.environ, "SATZ": satz}, capture_output=True, text=True)
+    assert aus.returncode == 0, aus.stderr
+    geaendert = {d.name: d.read_text(encoding="utf-8") for d in (ordner / "dist").iterdir()
+                 if d.is_file() and d.read_bytes() != (WEB_DIST / d.name).read_bytes()}
+    assert set(geaendert) == {"zugang.js", "index.html"}, "sonst wäre etwas Ungeprüftes ausgeliefert"
+    return geaendert
+
+
+@pytest.mark.skipif(not NODE, reason="ohne Node lässt sich der Satz nicht davorstellen")
+def test_abfrage_vor_dem_ersten_start(adresse, handy, tmp_path):
+    dateien = mit_satz("Über sieben Brücken, süß!", tmp_path)
+    assert "sieben" not in dateien["zugang.js"].lower() and 'content="noindex"' in dateien["index.html"]
+    adresse.ersetzt |= dateien
+    page = handy.new_page()
+    page.goto(adresse.url)
+    expect(page.get_by_text("Geschlossene Beta")).to_be_visible()
+    expect(knopf(page, "Los geht’s")).to_have_count(0)
+    seite(page, adresse.url, "mehr/daten")                   # auch über eine Adresse kommt man nicht vorbei
+    page.reload()
+    page.get_by_label("Satz").fill("Über acht Brücken")
+    knopf(page, "Weiter").click()
+    expect(page.get_by_role("alert").filter(has_text="Das ist er nicht.")).to_be_visible()
+    assert abgelegt(page) == {"einstellungen": {}, "tabellen": {}, "ablagen": [], "dienst": 0}
+    page.get_by_label("Satz").fill(" ueber SIEBEN brücken süss ")
+    page.keyboard.press("Enter")
+    knopf(page, "Los geht’s").click()
+    expect(knopf(page, "Ort anlegen")).to_be_visible()
+    offline_bereit(page)
+    # Danach nie wieder, auch ohne Netz
+    handy.set_offline(True)
+    page.goto(adresse.url + "/")
+    expect(knopf(page, "Ort anlegen")).to_be_visible()
+
+
+# ------------------------------------------------------------------ Startseite
+
+def orte_anlegen(page: Page, *orte: tuple[str, str]) -> None:
+    """Orte mit Motiv, in dieser Reihenfolge auf der Startseite."""
+    page.evaluate("""async (orte) => {
+        const d = await new Promise((ok) => { indexedDB.open('bar-tracker').onsuccess = (e) => ok(e.target.result); });
+        const t = d.transaction('orte', 'readwrite');
+        orte.forEach(([name, motiv], i) => t.objectStore('orte').put({ id: 'ort' + i, name, motiv, entfernt: false, geaendert: `2026-01-${20 - i}T10:00:00.000Z` }));
+        await new Promise((ok) => { t.oncomplete = ok; });
+        d.close(); }""", [list(o) for o in orte])
+    page.reload()
+
+
+def startseite(page: Page, url: str, *orte: tuple[str, str]) -> None:
+    page.goto(url)
+    knopf(page, "Los geht’s").click()
+    expect(knopf(page, "Ort anlegen")).to_be_visible()
+    orte_anlegen(page, *orte)
+
+
+def test_startseite_blaettern_und_starten(adresse, handy):
+    page = handy.new_page()
+    startseite(page, adresse.url, ("Zum Anker", "kneipe"), ("Zur Laterne", "pub"))
+    sichtbar = page.locator(".ok.an")
+    expect(sichtbar.get_by_role("heading")).to_have_text("Zum Anker")
+    # Die Eckkneipe gibt es nicht in 3D: kein Knopf, und ein Tipp aufs Bild startet keinen Abend
+    expect(knopf(page, "Umsehen")).to_have_count(0)
+    sichtbar.click(position={"x": 195, "y": 300})
+    expect(page.get_by_role("heading", name="Wo bist du heute?")).to_be_visible()
+    knopf(page, "Zur Laterne").click()
+    expect(sichtbar.get_by_role("heading")).to_have_text("Zur Laterne")
+    expect(knopf(page, "Umsehen")).to_be_visible()
+    knopf(page, "Neuer Ort").click()
+    expect(knopf(page, "Ort anlegen")).to_be_visible()
+    knopf(page, "Zur Laterne").click()
+    expect(knopf(page, "Umsehen")).to_be_visible()
+    knopf(page, "Hier starten").click()
+    zum_preis(page, HELLES, "4,20")
+    # Läuft ein Abend, liegt sein Ort oben
+    seite(page, adresse.url, "ort")
+    expect(sichtbar.get_by_role("heading")).to_have_text("Zur Laterne")
+    expect(knopf(page, "Weiter buchen")).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile("^Dein Abend läuft.*Zur Laterne · 4,20 €"))).to_be_visible()
+    expect(knopf(page, "Ohne Ort buchen")).to_have_count(0)
+    knopf(page, "Zum Anker").click()
+    knopf(page, "Hierher wechseln").click()
+    expect(page.get_by_role("heading", name="Weiter in Zum Anker")).to_be_visible()
+    knopf(page, "Dort lassen").click()
+    expect(kachel(page)).to_contain_text("4,20 €")
+    expect(page.get_by_text("Zum Anker").first).to_be_visible()
+
+
+def test_nur_das_sichtbare_bild_bewegt_sich(adresse, handy):
+    page = handy.new_page()
+    startseite(page, adresse.url, ("Zum Anker", "kneipe"), ("Zur Laterne", "pub"))
+    laeuft = """(e) => e.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && !(a.timeline instanceof (window.ViewTimeline ?? class {}))).length"""
+    expect(page.locator(".ok.an")).to_have_count(1)
+    assert page.locator(".ok").nth(0).evaluate(laeuft) > 0
+    assert page.locator(".ok").nth(1).evaluate(laeuft) == 0
+    seite(page, adresse.url, "mehr/aussehen")
+    page.get_by_label("Bewegung").set_checked(not page.get_by_label("Bewegung").is_checked())
+    seite(page, adresse.url, "ort")
+    expect(page.locator(".ok.an")).to_have_count(1)
+    assert page.locator(".ok").nth(0).evaluate(laeuft) == 0
+
+
+def test_motiv_lage_und_blickrichtung(adresse, handy):
+    handy.grant_permissions(["geolocation"])
+    handy.set_geolocation({"latitude": 52.51627, "longitude": 13.3777})
+    page = handy.new_page()
+    losgehen(page, adresse.url)
+    zum_preis(page, HELLES, "4,20")
+    ort = lambda: abgelegt(page)["tabellen"]["orte"][0]
+    assert ort()["motiv"] == "kneipe" and "lage" not in ort()
+    seite(page, adresse.url, f"mehr/ort/{ort()['id']}")
+    page.get_by_role("button", name=re.compile("^Motiv")).click()
+    knopf(page, "Pub").click()
+    knopf(page, "Fertig").click()
+    expect(page.get_by_role("button", name=re.compile("^Motiv.*Pub"))).to_be_visible()
+
+    def lage(text: str) -> None:
+        page.get_by_role("button", name=re.compile("^Lage")).click()
+        page.get_by_label("Koordinaten oder Kartenlink").fill(text)
+        knopf(page, "Übernehmen").click()
+    lage("https://maps.app.goo.gl/AbCdEf")
+    expect(page.get_by_role("alert").filter(has_text="Der kurze Link enthält keine Lage")).to_be_visible()
+    page.keyboard.press("Escape")
+    lage("https://www.google.com/maps/@-33.92487,18.42406,3a,75y,210.5h,90t/data=x")
+    expect(page.get_by_text("rund um 33,9° Süd, 18,4° Ost")).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile("^Blickrichtung.*Südwesten"))).to_be_visible()
+    # Genauer als rund 10 km steht es nirgends
+    assert ort()["lage"] == [-33.9, 18.4] and "33.92" not in json.dumps(abgelegt(page))
+    page.get_by_role("button", name=re.compile("^Lage")).click()
+    knopf(page, "Hier bin ich gerade").click()
+    expect(page.get_by_text("rund um 52,5° Nord, 13,4° Ost")).to_be_visible()
+    assert ort()["lage"] == [52.5, 13.4] and "52.51" not in json.dumps(abgelegt(page))
+
+    # War man dort, bleibt nach dem Entfernen nur der Name, nicht die Lage
+    seite(page, adresse.url, "zahlen")
+    knopf(page, "Abend beenden").click()
+    seite(page, adresse.url, f"mehr/ort/{ort()['id']}")
+    page.get_by_role("button", name=re.compile("^Ort entfernen")).click()
+    halten(page, "Ort entfernen")
+    expect(page.get_by_text("Zum Anker entfernt")).to_be_visible()
+    assert set(ort()) == {"id", "name", "entfernt", "geaendert"}
+
+
+def test_umsehen_findet_sternbilder_auch_offline(adresse, handy):
+    page = handy.new_page()
+    page.emulate_media(reduced_motion="reduce")       # ohne Kamerafahrt, dann zeichnet die App nur bei Bedarf
+    page.clock.install(time="2026-12-27T22:00:00")
+    geladen: list[str] = []
+    page.on("request", lambda r: geladen.append(r.url))
+    startseite(page, adresse.url, ("Zur Laterne", "pub"))
+    offline_bereit(page)
+    handy.set_offline(True)
+    page.reload()
+    expect(knopf(page, "Umsehen")).to_be_visible()
+    assert not [u for u in geladen if "umsehen" in u], "Die Rundumansicht soll erst beim Öffnen geladen werden"
+    page.locator(".ok.an").click(position={"x": 195, "y": 300})
+    fenster = page.get_by_role("dialog", name="Umsehen")
+    expect(fenster.get_by_text("0 von 30 gefunden")).to_be_visible(timeout=15000)
+    # Den Himmel abtippen, bis ein Stern dabei ist
+    for y in range(90, 420, 24):
+        for x in range(20, 380, 24):
+            page.mouse.click(x, y)
+            if fenster.locator("#legende h3").inner_text():
+                break
+        else:
+            continue
+        break
+    expect(fenster.get_by_text("Neu gefunden · 1 von 30")).to_be_visible()
+    name = fenster.locator("#lname").inner_text()
+    # Gemerkt wird nur der Name: kein Ort, keine Zeit
+    assert json.loads(abgelegt(page)["einstellungen"]["bar-tracker.sternbilder"]) == [name]
+    fenster.locator("#lzu").click()
+    knopf(page, "Zurück zur Karte").click()
+    expect(fenster).to_have_count(0)
+    expect(knopf(page, "Hier starten")).to_be_visible()
+    # Auch die Zurück-Taste schließt nur das Fenster
+    knopf(page, "Umsehen").click()
+    expect(fenster.get_by_text("1 von 30 gefunden")).to_be_visible(timeout=15000)
+    page.go_back()
+    expect(fenster).to_have_count(0)
+    expect(knopf(page, "Hier starten")).to_be_visible()
+
+
+# ------------------------------------------------------------------ Sicherung
+
+# Ein Teilen-Menü wie auf dem Handy: Es merkt sich, was es bekommen hat, und nimmt nur an, was gerade getippt wurde
+TEILEN = """() => { window.geteilt = [];
+    navigator.canShare = (d) => !!d?.files?.every((f) => f.name.endsWith('.txt') && f.type === 'text/plain');
+    navigator.share = async (d) => { if (!navigator.userActivation.isActive) throw new DOMException('', 'NotAllowedError');
+        if (window.abbrechen) throw new DOMException('', 'AbortError');
+        window.geteilt.push({ name: d.files[0].name, text: await d.files[0].text() }); }; }"""
+
+
+def sicherung_ablegen(page: Page, passwort: str | None = None) -> str:
+    """Speichern bis zur Datei; beim ersten Mal mit der Frage nach dem Passwort. Gibt den Inhalt zurück."""
+    knopf(page, "Sicherung speichern").click()
+    if page.get_by_role("dialog").get_by_label("Passwort").count():
+        if passwort:
+            page.get_by_role("dialog").get_by_label("Passwort").fill(passwort)
+        knopf(page, "Mit Passwort speichern" if passwort else "Ohne Passwort speichern").click()
+    with page.expect_download() as d:
+        knopf(page, "Auf diesem Handy ablegen").click()
+    assert re.fullmatch(r"barround-sicherung-\d{4}-\d\d-\d\d\.txt", d.value.suggested_filename)
+    return Path(d.value.path()).read_text(encoding="utf-8")
+
+
+def einlesen(page: Page, inhalt: str, name: str = "sicherung.txt") -> None:
+    page.get_by_label("Sicherungsdatei").set_input_files({"name": name, "mimeType": "text/plain", "buffer": inhalt.encode()})
+
+
+def tabellen(page: Page) -> dict:
+    return {t: sorted(z, key=lambda x: x["id"]) for t, z in abgelegt(page)["tabellen"].items()}
+
+
+def test_sicherung_bringt_alles_auf_ein_neues_handy(adresse, handy, browser):
+    alt = handy.new_page()
+    losgehen(alt, adresse.url, uhr=ABENDS)
+    zum_preis(alt, HELLES, "4,20")
+    seite(alt, adresse.url, "mehr/budget")
+    alt.get_by_label("Promille schätzen").check()
+    alt.get_by_label("Gewicht in kg").fill("83")
+    alt.get_by_label("Gewicht in kg").blur()
+    seite(alt, adresse.url, "mehr/daten")
+    expect(alt.get_by_text("Noch keine")).to_be_visible()
+    knopf(alt, "Sicherung speichern").click()
+    alt.get_by_role("dialog").get_by_label("Passwort").fill("kurz")
+    knopf(alt, "Mit Passwort speichern").click()
+    expect(alt.get_by_text("Mindestens 8 Zeichen.")).to_be_visible()
+    alt.keyboard.press("Escape")
+    text = sicherung_ablegen(alt, "anker2026")
+    expect(alt.get_by_text("heute, nur auf diesem Handy")).to_be_visible()
+    assert "Helles" not in text and "Anker" not in text and "anker2026" not in text
+
+    ctx = browser.new_context(**HANDY)
+    fehler: list[str] = []
+    ctx.on("weberror", lambda e: fehler.append(str(e.error)))
+    neu = ctx.new_page()
+    neu.clock.install(time=ABENDS)
+    neu.goto(adresse.url)
+    expect(knopf(neu, "Sicherung einlesen")).to_be_visible()
+    einlesen(neu, "hallo")
+    expect(neu.get_by_text("Das ist keine Sicherung dieser App.")).to_be_visible()
+    knopf(neu, "Schließen").click()
+    einlesen(neu, text)
+    feld = neu.get_by_role("dialog").get_by_label("Passwort")
+    feld.fill("falsch2026")
+    knopf(neu, "Öffnen").click()
+    expect(neu.get_by_text("Das Passwort passt nicht, oder die Datei ist beschädigt.")).to_be_visible()
+    # Bis hierher liegt auf dem neuen Handy nichts
+    assert abgelegt(neu) == {"einstellungen": {}, "tabellen": {}, "ablagen": [], "dienst": 0}
+    feld.fill("anker2026")
+    knopf(neu, "Öffnen").click()
+    dialog = neu.get_by_role("dialog")
+    for zeile in ("1 Abend", "1 Ort", "Gewicht"):
+        expect(dialog.get_by_text(zeile, exact=True)).to_be_visible()
+    knopf(neu, "Übernehmen").click()
+    # Der Abend lief noch: Es geht genau dort weiter
+    expect(kachel(neu)).to_contain_text("4,20 €")
+    assert tabellen(neu) == tabellen(alt)
+    assert json.loads(abgelegt(neu)["einstellungen"]["bar-tracker.promille"])["gewicht"] == 83
+    neu.reload()
+    expect(kachel(neu)).to_contain_text("4,20 €")
+
+    # Und zurück: ein Getränk mehr, dasselbe Passwort, nichts doppelt
+    knopf(neu, HELLES).click()
+    seite(neu, adresse.url, "mehr/daten")
+    expect(neu.get_by_text("auf diesem Handy gemerkt")).to_be_visible()
+    text = sicherung_ablegen(neu)
+    einlesen(alt, text)
+    expect(alt.get_by_role("dialog").get_by_text("1 Abend ist anders")).to_be_visible()
+    expect(alt.get_by_role("dialog").get_by_text("bleiben wie auf diesem Handy")).to_be_visible()
+    knopf(alt, "Übernehmen").click()
+    expect(alt.get_by_text("1 Abend übernommen")).to_be_visible()
+    assert tabellen(alt) == tabellen(neu) and len(tabellen(alt)["buchungen"]) == 2
+    ctx.close()
+    assert fehler == []
+
+
+def test_geloeschtes_kommt_nur_auf_wunsch_zurueck(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    zum_preis(page, HELLES, "4,20")
+    seite(page, adresse.url, "zahlen")
+    knopf(page, "Abend beenden").click()
+    # Auch von hier aus geht es, und danach fehlt nichts mehr
+    knopf(page, "Sichern").click()
+    knopf(page, "Ohne Passwort speichern").click()
+    with page.expect_download() as d:
+        knopf(page, "Auf diesem Handy ablegen").click()
+    text = Path(d.value.path()).read_text(encoding="utf-8")
+    assert "Helles" in text
+    page.get_by_label("Notiz").fill("später")
+    expect(page.get_by_text("heute, nur auf diesem Handy · 1 Abend fehlt")).to_be_visible()
+
+    def loeschen() -> None:
+        seite(page, adresse.url, "rueckblick/abende")
+        page.get_by_role("button", name=re.compile("Zum Anker")).click()
+        halten(page, "Abend löschen")
+        expect(page.get_by_role("button", name=re.compile("Zum Anker"))).to_have_count(0)
+    loeschen()
+    da = abgelegt(page)
+    assert da["tabellen"]["abende"] == [] and da["tabellen"]["buchungen"] == []
+    # Gemerkt ist nur, dass es den Abend gab: Kennung und Zeitpunkt
+    [(kennung, wann)] = json.loads(da["einstellungen"]["bar-tracker.geloescht"]).items()
+    assert re.fullmatch(r"[0-9a-f-]{36}", kennung) and wann.startswith("2026-11-27")
+
+    seite(page, adresse.url, "mehr/daten")
+    einlesen(page, text)
+    dialog = page.get_by_role("dialog")
+    expect(dialog.get_by_text("Fr, 27. November · Zum Anker")).to_be_visible()
+    knopf(page, "Übernehmen").click()
+    expect(page.get_by_text("Übernommen")).to_be_visible()
+    assert abgelegt(page)["tabellen"]["abende"] == []
+    einlesen(page, text)
+    dialog.get_by_label("Gelöschtes zurückholen").check()
+    knopf(page, "Übernehmen").click()
+    expect(page.get_by_text("1 Abend übernommen")).to_be_visible()
+    da = abgelegt(page)
+    assert [a["id"] for a in da["tabellen"]["abende"]] == [kennung] and da["einstellungen"]["bar-tracker.geloescht"] == "{}"
+
+    # Was in keiner Datei stehen kann, hinterlässt beim Löschen keine Spur
+    page.clock.fast_forward(60_000)
+    seite(page, adresse.url, "heute")
+    page.get_by_role("button", name="Hier starten").click()
+    knopf(page, HELLES).click()
+    knopf(page, "Zurück").click()
+    page.wait_for_timeout(200)
+    assert abgelegt(page)["einstellungen"]["bar-tracker.geloescht"] == "{}"
+
+
+def test_roter_punkt_nach_dreissig_tagen(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)                       # 27. November
+    zum_preis(page, HELLES, "4,20")
+
+    def punkte(tag: str, weg: str) -> int:
+        page.clock.set_system_time(f"{tag}T12:00:00")
+        seite(page, adresse.url, weg)
+        page.reload()
+        expect(page.get_by_role("button", name=re.compile("^Mehr"))).to_be_visible()
+        return page.get_by_role("img", name="Sicherung fällig").count()
+    # Noch nie gesichert: Es zählt die älteste Buchung. In der Leiste und an der Zeile
+    assert (punkte("2026-12-27", "mehr"), punkte("2026-12-28", "mehr"), punkte("2026-12-28", "mehr/daten")) == (0, 2, 2)
+    sicherung_ablegen(page)
+    expect(page.get_by_role("img", name="Sicherung fällig")).to_have_count(0)
+    # Alt, aber es fehlt nichts: kein Punkt
+    assert punkte("2027-02-15", "mehr/daten") == 0
+    seite(page, adresse.url, "rueckblick/abende")
+    page.get_by_role("button", name=re.compile("Zum Anker")).click()
+    page.get_by_label("Notiz").fill("später")
+    page.wait_for_timeout(200)
+    assert punkte("2027-02-15", "mehr/daten") == 2
+    expect(page.get_by_text("1 Abend fehlt")).to_be_visible()
+
+
+def test_weitergeben_ueber_das_teilen_menue(adresse, handy):
+    page = handy.new_page()
+    page.add_init_script(f"({TEILEN})()")
+    losgehen(page, adresse.url)
+    zum_preis(page, HELLES, "4,20")
+    seite(page, adresse.url, "mehr/daten")
+    knopf(page, "Sicherung speichern").click()
+    page.get_by_role("dialog").get_by_label("Passwort").fill("anker2026")
+    knopf(page, "Mit Passwort speichern").click()
+    page.evaluate("() => { window.abbrechen = true; }")
+    knopf(page, "Weitergeben").click()
+    page.wait_for_timeout(200)
+    assert "zeit" not in json.loads(abgelegt(page)["einstellungen"]["bar-tracker.sicherung"]) or not json.loads(abgelegt(page)["einstellungen"]["bar-tracker.sicherung"])["zeit"]
+    page.evaluate("() => { window.abbrechen = false; }")
+    knopf(page, "Weitergeben").click()
+    expect(page.get_by_text("Sicherung weitergegeben")).to_be_visible()
+    [datei] = page.evaluate("() => window.geteilt")
+    assert datei["name"].endswith(".txt") and json.loads(datei["text"])["schutz"]["runden"] >= 600_000
+    seite(page, adresse.url, "mehr")
+    expect(page.get_by_role("button", name=re.compile("^Meine Daten.*Sicherung heute$"))).to_be_visible()
+
+
+def test_karte_ueber_das_teilen_menue(adresse, handy):
+    page = handy.new_page()
+    page.add_init_script(f"({TEILEN})()")
+    losgehen(page, adresse.url)
+    zum_preis(page, HELLES, "4,20")
+    seite(page, adresse.url, "mehr/orte")
+    page.get_by_role("button", name=re.compile("^Zum Anker")).click()
+    page.get_by_role("button", name=re.compile("^Karte weitergeben")).click()
+    knopf(page, "Weitergeben").click()
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    [datei] = page.evaluate("() => window.geteilt")
+    assert datei["name"].startswith("zum-anker-karte-") and datei["name"].endswith(".txt")
+    assert json.loads(datei["text"])["menu"]["drinks"][0]["sizes"][1]["price"] == 4.2
+
+
+def test_einlesen_in_vollen_speicher_aendert_nichts(adresse, handy, browser):
+    page = handy.new_page()
+    losgehen(page, adresse.url)
+    zum_preis(page, HELLES, "4,20")
+    seite(page, adresse.url, "mehr/daten")
+    text = sicherung_ablegen(page)
+    ctx = browser.new_context(**HANDY)
+    neu = ctx.new_page()
+    neu.goto(adresse.url)
+    neu.evaluate("""() => { const put = IDBObjectStore.prototype.put; let n = 0;
+        IDBObjectStore.prototype.put = function (...x) { if (++n > 2 && !window.platz) throw new DOMException('voll', 'QuotaExceededError'); return put.apply(this, x); }; }""")
+    einlesen(neu, text)
+    knopf(neu, "Übernehmen").click()
+    expect(neu.get_by_text("Dieses Handy nimmt nichts an. Es ist alles wie vorher.")).to_be_visible()
+    da = abgelegt(neu)
+    assert (da["einstellungen"], da["tabellen"]) == ({}, {})
+    neu.evaluate("() => { window.platz = true; }")
+    knopf(neu, "Übernehmen").click()
+    expect(kachel(neu)).to_contain_text("4,20 €")
+    ctx.close()
+
+
+def test_vor_dem_loeschen_sichern(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url)
+    zum_preis(page, HELLES, "4,20")
+    seite(page, adresse.url, "mehr/daten")
+    page.get_by_role("button", name=re.compile("^Alles löschen")).click()
+    knopf(page, "Vorher sichern").click()
+    knopf(page, "Ohne Passwort speichern").click()
+    with page.expect_download():
+        knopf(page, "Auf diesem Handy ablegen").click()
+    expect(page.get_by_role("heading", name="Alles löschen?")).to_be_visible()
+    halten(page, "Alles löschen")
+    expect(knopf(page, "Los geht’s")).to_be_visible()
+    da = abgelegt(page)
+    assert (da["einstellungen"], da["tabellen"]) == ({}, {})
+
+
+IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
+
+
+@pytest.mark.parametrize("home", [False, True])
+def test_iphone_zuerst_auf_den_home_bildschirm(adresse, browser, home):
+    ctx = browser.new_context(**HANDY, user_agent=IPHONE)
+    page = ctx.new_page()
+    if home:
+        page.add_init_script("Object.defineProperty(navigator, 'standalone', { value: true })")
+    page.goto(adresse.url)
+    if home:
+        expect(knopf(page, "Los geht’s")).to_be_visible()
+        expect(knopf(page, "Trotzdem hier weiter")).to_have_count(0)
+    else:
+        expect(page.get_by_role("heading", name="Zuerst auf den Home-Bildschirm")).to_be_visible()
+        assert abgelegt(page) == {"einstellungen": {}, "tabellen": {}, "ablagen": [], "dienst": 0}
+        knopf(page, "Trotzdem hier weiter").click()
+        expect(knopf(page, "Sicherung einlesen")).to_be_visible()
+    ctx.close()
+
+
+# ------------------------------------------------------------------ Der Abend
+
+def test_weiterziehen_laesst_das_trinkgeld_beim_ersten_ort(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    zum_preis(page, HELLES, "4,20")
+    knopf(page, "Zahlen").click()
+    knopf(page, "Anders").click()
+    page.get_by_label("Betrag in €").fill("0,80")
+    knopf(page, "Übernehmen").click()
+    knopf(page, "Weiterziehen").click()
+    neuer_ort(page, "Zur Laterne")
+    expect(kachel(page)).to_contain_text("5,00 €")
+    expect(page.get_by_role("button", name=re.compile("Zum Anker.*bezahlt.*5,00 €"))).to_be_visible()
+    # Dieselbe Karte, anderer Ort: Dort ist der Preis noch unbekannt
+    zum_preis(page, "Radler 0,5 l buchen", "4")
+    knopf(page, "Zahlen").click()
+    expect(page.get_by_text("Ganzer Abend")).to_be_visible()
+    expect(page.locator(".ganz")).to_contain_text("9,00 €")
+    # Trinkgeld gewählt, dann doch weitergebucht: Es fällt wieder weg, das vom ersten Ort bleibt
+    page.get_by_role("button", name=re.compile("^auf 4,50")).click()
+    expect(page.locator(".ganz")).to_contain_text("9,50 €")
+    knopf(page, "Weiter buchen").click()
+    expect(kachel(page)).to_contain_text("9,00 €")
+
+
+def test_ort_wechseln_fragt_einmal_wohin_das_gebuchte_gehoert(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, None)
+    zum_preis(page, HELLES, "4")
+    page.get_by_role("button", name="Ohne Ort", exact=True).click()
+    neuer_ort(page, "Zum Anker")
+    expect(page.get_by_text("1 Getränk ist ohne Ort gebucht.")).to_be_visible()
+    knopf(page, "Hierher verschieben").click()
+    expect(page.get_by_text("Vorher")).to_have_count(0)
+    expect(knopf(page, HELLES)).to_contain_text("4,00 €")
+    page.reload()
+    assert len({b["ort_id"] for b in abgelegt(page)["tabellen"]["buchungen"]}) == 1
+
+
+def test_eintrag_aendern_und_loeschen(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    zum_preis(page, HELLES, "4,20")
+    knopf(page, HELLES).click()
+    kachel(page).click()
+    page.get_by_role("button", name=re.compile("2 × Helles vom Fass")).click()
+    knopf(page, "Eins weniger").click()
+    page.get_by_label("Uhrzeit").fill("20:15")
+    page.get_by_label("Preis je Stück in €").fill("4,60")
+    knopf(page, "Speichern").click()
+    expect(page.get_by_role("button", name=re.compile("20:15.*Helles vom Fass.*4,60 €"))).to_be_visible()
+    # Eine Uhrzeit, die erst kommt, geht nicht
+    page.get_by_role("button", name=re.compile("20:15.*Helles")).click()
+    page.get_by_label("Uhrzeit").fill("22:30")
+    knopf(page, "Speichern").click()
+    expect(page.get_by_text("Diese Uhrzeit kommt erst noch.")).to_be_visible()
+    page.keyboard.press("Escape")
+    knopf(page, "Fertig").click()
+    expect(kachel(page)).to_contain_text("4,60 €")
+
+    # Beenden, im Rückblick löschen: Auf dem Gerät bleibt nichts davon
+    knopf(page, "Zahlen").click()
+    knopf(page, "Abend beenden").click()
+    knopf(page, "Fertig").click()
+    knopf(page, "Alle Abende").click()
+    page.get_by_role("button", name=re.compile("Heute.*4,60 €")).click()
+    assert len(abgelegt(page)["tabellen"]["buchungen"]) == 1
+    page.clock.resume()
+    halten(page, "Abend löschen")
+    expect(page.get_by_text("Noch keine Abende")).to_be_visible()
+    da = abgelegt(page)["tabellen"]
+    assert (da["abende"], da["buchungen"]) == ([], [])
+
+
+def test_abend_nachtragen(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    seite(page, adresse.url, "rueckblick")
+    knopf(page, "Abend nachtragen").click()
+    page.get_by_label("Beginn").fill("01:30")            # gehört zur Nacht nach dem 26.
+    knopf(page, "Weiter").click()
+    # Ohne Getränk bleibt nichts zurück
+    assert abgelegt(page)["tabellen"]["abende"] == []
+    knopf(page, "Pils 0,5 l").click()
+    page.get_by_label("Preis je Stück in €").fill("3,90")
+    knopf(page, "Speichern").click()
+    expect(page.get_by_text("1:30", exact=True)).to_be_visible()
+    knopf(page, "Zurück").click()
+    expect(page.get_by_role("heading", name="Alle Abende")).to_be_visible()
+    expect(page.get_by_role("button", name=re.compile("26. November.*Zum Anker.*3,90 €"))).to_be_visible()
+
+
+def test_ein_vergessener_abend_endet_von_selbst(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    zum_preis(page, HELLES, "4,20")
+    page.clock.run_for("03:30:00")
+    expect(kachel(page)).to_be_visible()
+    page.clock.run_for("00:31:00")
+    # Bis 8 Uhr lässt er sich wieder öffnen
+    page.get_by_role("button", name=re.compile("Abend wieder öffnen")).click()
+    expect(kachel(page)).to_contain_text("4,20 €")
+
+
+def test_budget_und_promille(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    seite(page, adresse.url, "mehr/budget")
+    page.get_by_label("Je Tag").fill("10")
+    page.get_by_label("Je Monat").fill("8")
+    page.get_by_text("Promille schätzen").click()
+    page.get_by_label("Gewicht in kg").fill("80")
+    page.get_by_label("Gewicht in kg").blur()
+    seite(page, adresse.url, "heute")
+    zum_preis(page, HELLES, "4,20")
+    expect(kachel(page)).to_contain_text("Monatsbudget")          # das mit dem kleinsten Rest
+    expect(kachel(page)).to_contain_text("noch 3,80 €")
+    knopf(page, HELLES).click()
+    expect(kachel(page)).to_contain_text("0,40 € drüber")
+    page.clock.run_for("00:45:00")
+    expect(kachel(page)).to_contain_text(re.compile(r"0,[3-9]\s‰ geschätzt"))
+    kachel(page).click()
+    expect(page.get_by_text("Nie zum Fahren verwenden.")).to_be_visible()
+    # Das Gewicht steht nur in den Einstellungen, nicht am Abend
+    da = abgelegt(page)
+    assert "80" in da["einstellungen"]["bar-tracker.promille"] and "gewicht" not in str(da["tabellen"])
+
+
+# ------------------------------------------------------------------ Orte und Karten
+
+def test_karte_aendern_und_ort_entfernen(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    zum_preis(page, HELLES, "4,20")
+    seite(page, adresse.url, "mehr/orte")
+    page.get_by_role("button", name=re.compile("^Zum Anker")).click()
+    page.get_by_role("button", name=re.compile("^Ort entfernen")).click()
+    expect(page.get_by_text("Der Abend dort läuft noch. Danach geht es.")).to_be_visible()
+    knopf(page, "Fertig").click()
+    page.get_by_role("button", name=re.compile("^Karte ändern")).click()
+    preisfeld(page, "Pils 0,3 l").fill("2,80")
+    knopf(page, "Fertig").click()
+    page.get_by_role("button", name=re.compile("^Ort umbenennen")).click()
+    page.get_by_label("Name").fill("Zur Boje")
+    knopf(page, "Umbenennen").click()
+    seite(page, adresse.url, "karte")
+    expect(knopf(page, "Pils 0,3 l")).to_contain_text("2,80 €")
+
+    seite(page, adresse.url, "zahlen")
+    knopf(page, "Abend beenden").click()
+    seite(page, adresse.url, "mehr/orte")
+    page.get_by_role("button", name=re.compile("^Zur Boje")).click()
+    page.get_by_role("button", name=re.compile("^Ort entfernen")).click()
+    page.clock.resume()
+    halten(page, "Ort entfernen")
+    expect(page.get_by_role("button", name=re.compile("^Zur Boje"))).to_have_count(0)
+    assert abgelegt(page)["tabellen"]["karten"] == []
+    # Der Abend behält seinen Ort
+    seite(page, adresse.url, "rueckblick/abende")
+    expect(page.get_by_role("button", name=re.compile("Zur Boje.*4,20 €"))).to_be_visible()
+
+
+def test_die_karte_selbst_ist_das_formular(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    zum_preis(page, HELLES, "4,20")
+    knopf(page, "Mehr").click()
+    knopf(page, "Bearbeiten").click()                # läuft ein Abend, ist gleich seine Karte da
+    expect(page.get_by_role("heading", name="Karte ändern")).to_be_visible()
+
+    feld = preisfeld(page, "Helles vom Fass 0,5 l")
+    feld.fill("viel")
+    feld.press("Enter")
+    expect(page.get_by_text("Das ist kein Preis")).to_be_visible()
+    feld.fill("4,5")
+    feld.press("Enter")
+    expect(preisfeld(page, "Helles vom Fass 1 l")).to_be_focused()       # „Weiter“ springt zum nächsten Preis
+    expect(feld).to_have_value(re.compile("^4,50"))
+    # Schon gespeichert, nicht erst mit „Fertig“
+    karte = abgelegt(page)["tabellen"]["karten"]
+    assert [g["price"] for d in karte[0]["daten"]["drinks"] if d["id"] == "helles" for g in d["sizes"]] == [None, 4.5, None]
+
+    page.get_by_role("button", name=re.compile("^Helles vom Fass")).click()
+    page.get_by_label("Name").fill("Helles")
+    page.get_by_label("Name").press("Enter")
+    page.get_by_role("button", name=re.compile("^Kellerbier")).click()
+    knopf(page, "Nicht mehr auf der Karte").click()
+    expect(knopf(page, "3 Änderungen")).to_be_visible()
+    knopf(page, "Rückgängig").click()                # das Kellerbier ist wieder da
+    expect(page.get_by_role("button", name=re.compile("^Kellerbier"))).to_be_visible()
+
+    page.get_by_label("Auf der Karte suchen").fill("Federweißer")
+    knopf(page, "„Federweißer“ hinzufügen").click()
+    knopf(page, "Weiter").click()
+    knopf(page, "+ 0,5 l").click()
+    preisfeld(page, "Federweißer 0,5 l").fill("5")
+    knopf(page, "Wein").last.click()                 # füllt die fehlenden Vol.-%
+    expect(page.get_by_label("Vol.-%")).to_have_value("12")
+
+    knopf(page, "Fertig").click()
+    expect(page.get_by_role("heading", name="Heute schon gebucht")).to_be_visible()
+    knopf(page, "Heute mitändern").click()
+    expect(kachel(page)).to_contain_text("4,50 €")
+    knopf(page, "Helles 0,5 l buchen").click()       # der neue Name gilt auch für schon Gebuchtes
+    expect(kachel(page)).to_contain_text("9,00 €")
+    page.reload()
+    knopf(page, "Karte").click()
+    page.get_by_label("Getränk suchen").fill("feder")
+    expect(knopf(page, "Federweißer 0,5 l")).to_contain_text("5,00 €")
+
+
+def test_karte_weitergeben_und_wieder_einlesen(adresse, handy):
+    """Eine Karte geht als Datei hinaus, kommt geändert zurück und nimmt eigene Änderungen nicht weg."""
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    zum_preis(page, HELLES, "4,20")
+
+    def datei(inhalt: str) -> None:
+        page.get_by_label("Kartendatei").set_input_files({"name": "karte.json", "mimeType": "application/json", "buffer": inhalt.encode()})
+
+    seite(page, adresse.url, "mehr/orte")
+    page.get_by_role("button", name=re.compile("^Zum Anker")).click()
+    page.get_by_role("button", name=re.compile("^Karte weitergeben")).click()
+    with page.expect_download() as d:
+        knopf(page, "Auf diesem Handy ablegen").click()
+    assert d.value.suggested_filename == "zum-anker-karte-2026-11-27.txt"
+    text = Path(d.value.path()).read_text(encoding="utf-8")
+    assert "4.2" in text and "buchungen" not in text and "abend" not in text.lower()
+
+    seite(page, adresse.url, "mehr/orte")
+    datei("das ist keine Karte")
+    expect(page.get_by_role("heading", name="Das geht nicht")).to_be_visible()
+    knopf(page, "Fertig").click()
+
+    datei(text)
+    knopf(page, "Neuer Ort").last.click()            # vorgewählt ist der Ort mit demselben Namen
+    page.get_by_label("Name").fill("Zur Laterne")
+    knopf(page, "Übernehmen").click()
+    expect(page.get_by_role("heading", name="Zur Laterne")).to_be_visible()
+
+    page.get_by_role("button", name=re.compile("^Karte ändern")).click()
+    preisfeld(page, "Pils 0,5 l").fill("3,90")
+    knopf(page, "Fertig").click()
+    expect(page.get_by_text("1 selbst geändert")).to_be_visible()
+    neu = json.loads(text)
+    helles = next(g for g in neu["menu"]["drinks"] if g["id"] == "helles")
+    helles["sizes"][1]["price"] = 4.8
+    datei(json.dumps(neu))
+    expect(page.get_by_text("Meine Änderung behalten")).to_be_visible()
+    knopf(page, "1 Unterschied ansehen").click()
+    expect(page.get_by_text("4,20 € → 4,80 €")).to_be_visible()
+    knopf(page, "Zurück").last.click()
+    knopf(page, "Übernehmen").click()
+    page.get_by_role("button", name=re.compile("^Karte ansehen")).click()
+    expect(knopf(page, "Pils 0,5 l")).to_contain_text("3,90 €")
+    expect(knopf(page, "Helles vom Fass 0,5 l")).to_contain_text("4,80 €")
+    # Beim ersten Ort ist nichts passiert, auch nicht am Gebuchten
+    seite(page, adresse.url, "karte")
+    expect(knopf(page, "Helles vom Fass 0,5 l")).to_contain_text("4,20 €")
+
+
+def test_ohne_ort_ist_jedes_mal_eine_andere_bar(adresse, handy):
+    """Die Preise vom letzten Mal ohne Ort wurden in der nächsten Bar ungefragt gebucht."""
+    page = handy.new_page()
+    losgehen(page, adresse.url, ort=None, uhr=ABENDS)
+    zum_preis(page, HELLES, "4,20")
+    knopf(page, HELLES).click()                                    # am selben Abend fragt die App nicht noch einmal
+    expect(kachel(page)).to_contain_text("8,40 €")
+    seite(page, adresse.url, "zahlen")
+    knopf(page, "Abend beenden").click()
+    expect(page.get_by_role("heading", name="Gute Nacht")).to_be_visible()
+
+    page.clock.set_system_time("2026-12-04T20:00:00")
+    seite(page, adresse.url, "ort")
+    page.reload()
+    knopf(page, "Ohne Ort buchen").click()
+    expect(knopf(page, HELLES)).to_contain_text("Preis eintragen")
+    knopf(page, HELLES).click()
+    feld = page.get_by_label("Preis in €")
+    expect(feld).to_have_value("4,20")                             # der letzte Preis steht als Vorschlag da
+    feld.fill("4,80")
+    knopf(page, "Merken und buchen").click()
+    expect(kachel(page)).to_contain_text("4,80 €")
+    # Auf der Standardkarte lässt sich mischen, der Preis gilt nur für diesen Schnaps
+    seite(page, adresse.url, "karte")
+    knopf(page, "Schnaps").click()
+    knopf(page, "Wodka mischen").click()
+    page.get_by_role("dialog").get_by_role("button", name="Energydrink", exact=True).click()
+    zum_preis(page, "Wodka mit Energydrink 0,3 l", "8,50")
+    expect(kachel(page)).to_contain_text("13,30 €")
+
+    # Der Ort bekommt einen Namen: Getränke und Preise ziehen um
+    page.get_by_role("button", name="Ohne Ort", exact=True).click()
+    knopf(page, "Neuer Ort").last.click()
+    page.get_by_label("Name").fill("Goldener Hirsch")
+    knopf(page, "Hier starten").click()
+    knopf(page, "Hierher verschieben").click()
+    expect(kachel(page)).to_contain_text("13,30 €")
+    seite(page, adresse.url, "karte")
+    knopf(page, "Bier").click()
+    expect(knopf(page, "Helles vom Fass 0,5 l")).to_contain_text("4,80 €")
+    knopf(page, "Schnaps").click()
+    expect(knopf(page, "Wodka mischen")).to_contain_text("ab 8,50 €")
+    expect(knopf(page, "Whisky mischen")).to_contain_text("Preis?")
+
+
+def test_neuer_ort_mit_standort(adresse, handy):
+    """Die Lage ist beim Anlegen freiwillig, kommt gerundet an und hält das Buchen nicht auf."""
+    page = handy.new_page()
+    page.goto(adresse.url)
+    page.evaluate("""() => { window.gefragt = 0; navigator.geolocation.getCurrentPosition = (ja, nein) => { window.gefragt++; window.ja = ja; window.nein = nein; }; }""")
+    knopf(page, "Los geht’s").click()
+    knopf(page, "Ort anlegen").click()
+    page.get_by_label("Name").fill("Zum Anker")
+    schalter = page.get_by_label("Hier bin ich gerade")
+    expect(schalter).not_to_be_checked()
+    assert page.evaluate("() => window.gefragt") == 0
+    schalter.check()
+    page.evaluate("() => window.nein({ code: 1 })")
+    expect(page.get_by_text("Der Standort ist hier nicht erlaubt.")).to_be_visible()
+    expect(schalter).not_to_be_checked()
+    schalter.check()
+    page.evaluate("() => window.nein({ code: 3 })")
+    expect(page.get_by_text("Das Handy findet die Lage gerade nicht.")).to_be_visible()
+    expect(schalter).not_to_be_checked()
+    schalter.check()
+    knopf(page, "Hier starten").click()                            # die Lage ist noch gar nicht da
+    zum_preis(page, HELLES, "4,20")
+    assert "lage" not in abgelegt(page)["tabellen"]["orte"][0]
+    page.evaluate("() => window.ja({ coords: { latitude: 52.51627, longitude: 13.3777 } })")
+    page.wait_for_timeout(200)
+    [ort] = abgelegt(page)["tabellen"]["orte"]
+    assert (ort["name"], ort["lage"]) == ("Zum Anker", [52.5, 13.4])
+
+
+def test_seite_eines_getraenks(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    zum_preis(page, HELLES, "4,20")
+    knopf(page, "Karte").click()
+    knopf(page, "Helles vom Fass").click()
+    blatt = page.get_by_role("dialog")
+    expect(blatt).to_contain_text("Keine Angabe")            # nie „keine enthalten“, solange es niemand sagt
+    expect(blatt).to_contain_text("1 × hier getrunken")
+    expect(blatt).to_contain_text("Bei Allergien im Lokal nachfragen.")
+    knopf(page, "Helles vom Fass 0,5 l buchen").click()
+    expect(kachel(page)).to_contain_text("8,40 €")
+
+    knopf(page, "Mehr").click()
+    knopf(page, "Bearbeiten").click()
+    page.get_by_role("button", name=re.compile("^Helles vom Fass")).click()
+    page.get_by_role("button", name=re.compile("^Allergene und Zusatzstoffe")).click()
+    knopf(page, "Gluten").click()
+    page.get_by_role("dialog").get_by_role("button", name="Fertig").click()
+    knopf(page, "Fertig").click()
+    knopf(page, "Karte").click()
+    knopf(page, "Helles vom Fass").click()
+    expect(blatt).to_contain_text(re.compile("Allergene\\s*Gluten"))
+    expect(blatt).to_contain_text("Von dir eingetragen.")
+
+
+# ------------------------------------------------------------------ Runde und Rückblick
+
+def test_eine_runde_ausgeben(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    knopf(page, "Karte").click()
+    knopf(page, "Runde").click()
+    knopf(page, "Helles vom Fass 0,5 l").click()
+    page.get_by_label("Preis in €").fill("4")
+    knopf(page, "Merken").click()
+    for _ in range(2):
+        knopf(page, "Helles vom Fass 0,5 l").click()
+    page.reload()                                    # das Tablett steht am selben Ort noch da
+    knopf(page, "Hier starten").click()
+    page.get_by_role("button", name=re.compile("^Runde angefangen.*3 Getränke")).click()
+    knopf(page, "3 Getränke, 12,00 €").click()
+    page.get_by_role("button", name=re.compile("^Helles vom Fass.*ohne Namen")).click()
+    page.get_by_label("Neuer Name").fill("Tom")      # stehen gelassen gilt er auch
+    knopf(page, "Buchen, 12,00 €").click()
+
+    expect(kachel(page)).to_contain_text("1 Getränk ")       # nur meins zählt für mich, bezahlt habe ich alles
+    expect(kachel(page)).to_contain_text("12,00 €")
+    expect(page.get_by_role("button", name=re.compile("Runde, 2 Getränke.*für Tom und 1 weitere.*8,00 €"))).to_be_visible()
+    da = abgelegt(page)
+    assert sorted(b["fuer"] for b in da["tabellen"]["buchungen"]) == ["", "Tom", "die Runde"]
+    assert "bar-tracker.runde" not in da["einstellungen"]    # Namen bleiben nicht nebenher liegen
+
+    knopf(page, "Nochmal").click()
+    knopf(page, "Buchen, 12,00 €").click()
+    expect(kachel(page)).to_contain_text("24,00 €")
+    knopf(page, "Zurück").click()                    # die ganze Runde auf einmal
+    expect(kachel(page)).to_contain_text("12,00 €")
+    page.get_by_role("button", name=re.compile("^Runde, 2 Getränke")).click()
+    page.clock.resume()
+    halten(page, "Runde löschen")
+    expect(kachel(page)).to_contain_text("0,00 €")
+    assert abgelegt(page)["tabellen"]["buchungen"] == []
+
+
+def test_rueckblick_auf_monat_und_jahr(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url, uhr=ABENDS)
+    zum_preis(page, HELLES, "4,20")
+    for tag, preis in (("2026-11-20", "3,90"), ("2026-10-10", "5")):
+        seite(page, adresse.url, "rueckblick/abende")
+        knopf(page, "Abend nachtragen").click()
+        page.get_by_label("Tag").fill(tag)
+        knopf(page, "Weiter").click()
+        knopf(page, "Pils 0,5 l").click()
+        page.get_by_label("Preis je Stück in €").fill(preis)
+        knopf(page, "Speichern").click()
+        expect(page.get_by_role("heading", name=re.compile("Was|Pils"))).to_have_count(0)
+    seite(page, adresse.url, "rueckblick")
+    summe = page.locator(".in .summe")
+    expect(summe).to_have_text("3,90 €")             # der laufende Abend zählt noch nicht mit, und das steht da
+    expect(page.get_by_text("ohne den laufenden Abend")).to_be_visible()
+    knopf(page, "Monat davor").click()
+    expect(page.get_by_role("heading", name="Oktober")).to_be_visible()
+    expect(summe).to_have_text("5,00 €")
+    expect(knopf(page, "Monat davor")).to_be_disabled()
+    knopf(page, "Jahr").click()
+    expect(summe).to_have_text("8,90 €")
+    page.get_by_role("button", name=re.compile("^Pils.*2 ×")).click()
+    page.get_by_role("dialog").get_by_role("button", name=re.compile("10. Oktober")).click()
+    expect(page.get_by_text("5,00 €").first).to_be_visible()
+    page.go_back()
+    expect(page.get_by_role("heading", name="2026")).to_be_visible()     # wieder dort, wo man war
+
+
+# ------------------------------------------------------------------ Was schiefgehen kann
+
+def test_voller_speicher_sagt_es_und_verliert_nichts(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url)
+    zum_preis(page, HELLES, "4,20")
+    page.evaluate("""() => { window.echt = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = () => { throw new DOMException('voll', 'QuotaExceededError'); }; }""")
+    knopf(page, HELLES).click()
+    balken = page.get_by_role("button", name=re.compile("wird nichts gespeichert"))
+    expect(balken).to_be_visible()
+    expect(kachel(page)).to_contain_text("8,40 €")           # zu sehen ist die Buchung trotzdem
+    balken.click()
+    knopf(page, "Nochmal versuchen").click()
+    expect(page.get_by_text("Es geht immer noch nicht.")).to_be_visible()
+    page.evaluate("() => { IDBObjectStore.prototype.put = window.echt; }")
+    knopf(page, "Nochmal versuchen").click()
+    expect(balken).to_have_count(0)
+    page.reload()
+    expect(kachel(page)).to_contain_text("8,40 €")
+
+
+def test_nur_ein_fenster_bucht(adresse, handy):
+    eins = handy.new_page()
+    losgehen(eins, adresse.url)
+    zum_preis(eins, HELLES, "4,20")
+    zwei = handy.new_page()
+    zwei.goto(adresse.url)
+    expect(kachel(zwei)).to_contain_text("4,20 €")
+    expect(eins.get_by_text("In einem anderen Fenster geöffnet")).to_be_visible()
+    knopf(zwei, HELLES).click()
+    expect(kachel(zwei)).to_contain_text("8,40 €")
+    knopf(eins, "Hier weitermachen").click()
+    expect(kachel(eins)).to_contain_text("8,40 €")           # mit dem, was das andere gebucht hat
+    expect(zwei.get_by_text("In einem anderen Fenster geöffnet")).to_be_visible()
+
+
+def test_alles_loeschen(adresse, handy):
+    page = handy.new_page()
+    losgehen(page, adresse.url)
+    zum_preis(page, HELLES, "4,20")
+    seite(page, adresse.url, "mehr/aussehen")
+    knopf(page, "Hell").click()
+    knopf(page, "Violett").click()
+    expect(page.locator("html")).to_have_attribute("data-farbe", "violett")
+    da = abgelegt(page)
+    assert da["einstellungen"] and da["tabellen"]["buchungen"]
+    seite(page, adresse.url, "mehr/daten")
+    page.get_by_role("button", name=re.compile("^Alles löschen")).click()
+    halten(page, "Alles löschen")
+    expect(knopf(page, "Los geht’s")).to_be_visible()
+    page.wait_for_timeout(300)
+    da = abgelegt(page)
+    assert (da["einstellungen"], da["tabellen"]) == ({}, {})
+
+
+@pytest.mark.parametrize("breite", [320, 390])
+def test_nichts_ragt_ueber_den_rand(adresse, handy, breite):
+    """Auch mit breiter Schrift, vierstelliger Summe und langem Namen; die Schrift der Testumgebung ist breiter als am Handy."""
+    page = handy.new_page()
+    page.set_viewport_size({"width": breite, "height": 700})
+    losgehen(page, adresse.url, "Gasthaus zur untergehenden Abendsonne am Marktplatz")
+    seite(page, adresse.url, "aendern")
+    page.get_by_role("button", name=re.compile("^Gasthaus")).click()
+    preisfeld(page, "Helles vom Fass 0,5 l").fill("987,65")
+    page.get_by_role("button", name=re.compile("^Radler")).click()
+    page.wait_for_timeout(200)
+    assert page.evaluate("() => document.querySelector('.in').scrollWidth - document.querySelector('.in').clientWidth") <= 0
+    knopf(page, "Fertig").click()
+    knopf(page, HELLES).click()
+    knopf(page, HELLES).click()                     # zwei, denn „Getränke“ ist breiter als „Getränk“
+    page.reload()
+    for weg in ("heute", "karte", "karte/runde", "zahlen", "rueckblick", "rueckblick/abende", "aendern", "aendern/ohne", "mehr", "mehr/budget", "mehr/aussehen", "mehr/orte", "ort", "mehr/daten", "mehr/info", "mehr/text/daten"):
+        seite(page, adresse.url, weg)
+        page.wait_for_timeout(350)
+        zu_breit = page.evaluate("""() => { const b = innerWidth, wischbar = (e) => e.closest('.chips:not(.um), .orte');
+            return [...document.querySelectorAll('.app *')].filter((e) => !(e instanceof SVGElement) && !wischbar(e) && e.getClientRects().length
+              && (e.getBoundingClientRect().right > b + 1 || e.getBoundingClientRect().left < -1)).map((e) => e.tagName + '.' + e.className).slice(0, 5); }""")
+        assert zu_breit == [], weg
+        if weg == "heute":
+            ueber = page.evaluate("""() => { const k = document.querySelector('.kachel').getBoundingClientRect(), s = document.querySelector('.summe small').getBoundingClientRect();
+                return s.right - k.right; }""")
+            assert ueber <= -10, "Das € steht nicht mehr ganz in der Kachel"
