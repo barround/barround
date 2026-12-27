@@ -1248,9 +1248,9 @@ def test_flache_motive_laden_kein_3d(adresse, handy):
     assert not [u for u in geladen if "umsehen" in u or "startbild" in u]
 
 
-def test_oberflaechen_kommen_nur_fuers_pub_und_duerfen_fehlen(adresse, browser):
-    """Fehlen die fertigen Oberflächen, rechnet die Startseite das Pub ohne sie. Motive, die sie nicht brauchen, holen sie gar nicht."""
-    for motiv, gefragt in (("strandbar", False), ("pub", True)):
+def test_oberflaechen_kommen_nur_fuer_3d_motive_und_duerfen_fehlen(adresse, browser):
+    """Fehlen die fertigen Oberflächen, rechnet die Startseite das Bild ohne sie. Gezeichnete Motive holen sie gar nicht."""
+    for motiv, raeumlich in (("kneipe", False), ("strandbar", True), ("pub", True)):
         # Ohne Service Worker, sonst liefert der die fehlenden Dateien aus seiner Ablage
         umfeld = browser.new_context(viewport={"width": 390, "height": 844}, service_workers="block")
         umfeld.route("**/*.webp", lambda r: r.abort())
@@ -1258,15 +1258,19 @@ def test_oberflaechen_kommen_nur_fuers_pub_und_duerfen_fehlen(adresse, browser):
         geladen: list[str] = []
         page.on("request", lambda r, geladen=geladen: geladen.append(r.url))
         startseite(page, adresse.url, ("Zur Laterne", motiv))
-        expect(page.locator(".drei canvas")).to_have_count(1)
-        leer = leeres_bild(page)
-        for _ in range(60):
-            if bildpunkte(page) != leer:
-                break
-            page.wait_for_timeout(250)
+        if raeumlich:
+            expect(page.locator(".drei canvas")).to_have_count(1)
+            leer = leeres_bild(page)
+            for _ in range(60):
+                if bildpunkte(page) != leer:
+                    break
+                page.wait_for_timeout(250)
+            else:
+                raise AssertionError(f"{motiv}: Die Fläche bleibt leer")
         else:
-            raise AssertionError(f"{motiv}: Die Fläche bleibt leer")
-        assert any(u.endswith(".webp") for u in geladen) is gefragt
+            expect(page.locator(".ok.an svg.sz")).to_have_count(1)
+            page.wait_for_timeout(500)
+        assert any(u.endswith(".webp") for u in geladen) is raeumlich, motiv
         umfeld.close()
 
 

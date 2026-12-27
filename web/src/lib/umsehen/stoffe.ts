@@ -1,4 +1,4 @@
-// Die fertig gerechneten Oberflächen (werkzeug/stoffe.js): zwölf Kacheln in einem Bild, je einmal Farbe, Höhe und Rauheit. Sie werden erst geholt, wenn ein
+// Die fertig gerechneten Oberflächen (werkzeug/stoffe.js): sechzehn Kacheln in einem Bild, je einmal Farbe, Höhe und Rauheit. Sie werden erst geholt, wenn ein
 // Startbild sie braucht, und liegen wie alles andere schon auf dem Handy.
 import farbe from "./stoffe-farbe.webp";
 import hoehe from "./stoffe-hoehe.webp";
